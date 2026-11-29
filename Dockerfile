@@ -1,10 +1,11 @@
-# Stage 1: Build minimalist React/Vite frontend into static dist
+# Stage 1: Build minimalist React/Vite frontend into static dist (China mirror + fallback)
 FROM node:22-alpine AS frontend-builder
 WORKDIR /app/frontend
-ENV CI=true
+ENV CI=true \
+    COREPACK_NPM_REGISTRY=https://registry.npmmirror.com
 RUN corepack enable && corepack prepare pnpm@11.7.0 --activate
 COPY frontend/package.json frontend/pnpm-lock.yaml frontend/pnpm-workspace.yaml ./
-RUN pnpm install --frozen-lockfile
+RUN pnpm install --frozen-lockfile --registry=https://registry.npmmirror.com || pnpm install --frozen-lockfile
 COPY frontend/ ./
 RUN pnpm build
 
@@ -16,10 +17,10 @@ ENV PYTHONDONTWRITEBYTECODE=1 \
     PYTHONUNBUFFERED=1 \
     PORT=7860
 
-RUN pip install --no-cache-dir uv
+RUN pip install --no-cache-dir -i https://mirrors.aliyun.com/pypi/simple/ uv || pip install --no-cache-dir uv
 
 COPY backend/pyproject.toml backend/uv.lock ./
-RUN uv sync --frozen --no-dev
+RUN UV_INDEX_URL=https://mirrors.aliyun.com/pypi/simple/ uv sync --frozen --no-dev || uv sync --frozen --no-dev
 
 COPY backend/app ./app
 COPY backend/data ./data
