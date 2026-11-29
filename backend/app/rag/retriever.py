@@ -3,6 +3,7 @@ from __future__ import annotations
 import logging
 import math
 import re
+import time
 from collections import Counter
 from typing import Literal
 
@@ -221,7 +222,7 @@ class HybridRetriever:
                 self._local_matrix[row_idx] /= norm
 
         self._remote_matrix: np.ndarray | None = None
-        self._remote_failed: bool = False
+        self._remote_retry_after: float = 0.0
 
     def _remote_embedding_configured(self) -> bool:
         return bool(
@@ -229,7 +230,7 @@ class HybridRetriever:
             and self._settings.embedding_api_key.strip()
             and self._settings.embedding_base_url.strip()
             and self._settings.embedding_model.strip()
-            and not self._remote_failed
+            and time.monotonic() >= self._remote_retry_after
         )
 
     def engine_label(self) -> str:
@@ -260,7 +261,8 @@ class HybridRetriever:
             norms = np.where(norms == 0, 1.0, norms)
             return arr / norms
         except Exception:
-            self._remote_failed = True
+            # 60-second backoff instead of permanent lockout on transient network blip
+            self._remote_retry_after = time.monotonic() + 60.0
             return None
 
     def _local_vector_scores(self, query: str) -> np.ndarray:

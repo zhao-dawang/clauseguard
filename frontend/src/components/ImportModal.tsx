@@ -1,5 +1,5 @@
 import { FileText, ShieldCheck, Upload, X } from "lucide-react";
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { parseDocument } from "../lib/api";
 import type { ContractCategory, UserRole } from "../types/api";
 
@@ -31,6 +31,18 @@ export function ImportModal({ open, onClose, onSubmit }: ImportModalProps) {
   const [parseError, setParseError] = useState<string | null>(null);
   const [parsedHint, setParsedHint] = useState<string | null>(null);
   const fileInputRef = useRef<HTMLInputElement | null>(null);
+
+  // Reset transient import form state whenever modal is freshly opened
+  useEffect(() => {
+    if (open) {
+      setTitle("");
+      setText("");
+      setRole("auto");
+      setCategory("auto");
+      setParseError(null);
+      setParsedHint(null);
+    }
+  }, [open]);
 
   if (!open) return null;
 
@@ -188,6 +200,7 @@ export function ImportModal({ open, onClose, onSubmit }: ImportModalProps) {
             value={text}
             onChange={(e) => {
               setText(e.target.value);
+              setCategory("auto");
               setParseError(null);
             }}
             placeholder="或直接粘贴合同全文 / 让你心里发毛的几条关键条款（支持最多 30,000 字）..."

@@ -150,7 +150,9 @@ export function ContractPaper({
                 </div>
 
                 <p className="text-[13.5px] leading-[1.78] text-[#292524] whitespace-pre-line">
-                  {clause.text}
+                  {clause.text.startsWith(`${clause.title}\n`)
+                    ? clause.text.slice(clause.title.length + 1)
+                    : clause.text}
                 </p>
               </article>
             );

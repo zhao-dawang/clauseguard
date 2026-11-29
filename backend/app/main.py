@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+from contextlib import asynccontextmanager
 from pathlib import Path
 
 from fastapi import FastAPI, HTTPException
@@ -14,15 +15,26 @@ from app.llm.client import ContractReviewService
 from app.rag.corpus import load_default_corpus
 from app.rag.retriever import HybridRetriever
 
-FRONTEND_DIST_DIR = Path(__file__).resolve().parents[2].parent / "frontend" / "dist"
+FRONTEND_DIST_DIR = Path(__file__).resolve().parents[2] / "frontend" / "dist"
 
 
 def create_app(settings: Settings | None = None) -> FastAPI:
     cfg = settings or get_settings()
+    corpus = load_default_corpus()
+    retriever = HybridRetriever(corpus, settings=cfg)
+    review_service = ContractReviewService(corpus, retriever, settings=cfg)
+    rate_limiter = SlidingWindowRateLimiter(limit_per_hour=cfg.rate_limit_per_hour)
+
+    @asynccontextmanager
+    async def lifespan(_app: FastAPI):
+        yield
+        await review_service.aclose()
+
     app = FastAPI(
         title="ClauseGuard（明签）API",
         description="面向刚出社会年轻人的 AI 合同避坑审阅与现行法条溯源后端服务",
         version="1.0.0",
+        lifespan=lifespan,
     )
 
     app.add_middleware(
@@ -32,11 +44,6 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         allow_methods=["*"],
         allow_headers=["*"],
     )
-
-    corpus = load_default_corpus()
-    retriever = HybridRetriever(corpus, settings=cfg)
-    review_service = ContractReviewService(corpus, retriever, settings=cfg)
-    rate_limiter = SlidingWindowRateLimiter(limit_per_hour=cfg.rate_limit_per_hour)
 
     app.state.settings = cfg
     app.state.corpus = corpus
@@ -53,12 +60,17 @@ def create_app(settings: Settings | None = None) -> FastAPI:
 
         @app.get("/{full_path:path}")
         async def serve_spa(full_path: str):
-            if full_path.startswith("api/"):
+            if full_path == "api" or full_path.startswith("api/"):
                 raise HTTPException(status_code=404, detail="API endpoint not found")
-            candidate = FRONTEND_DIST_DIR / full_path
-            if full_path and candidate.exists() and candidate.is_file():
-                return FileResponse(str(candidate))
-            return FileResponse(str(FRONTEND_DIST_DIR / "index.html"))
+            dist_root = FRONTEND_DIST_DIR.resolve()
+            if full_path:
+                try:
+                    candidate = (dist_root / full_path).resolve()
+                    if candidate.is_relative_to(dist_root) and candidate.exists() and candidate.is_file():
+                        return FileResponse(str(candidate))
+                except (ValueError, OSError):
+                    pass
+            return FileResponse(str(dist_root / "index.html"))
 
     return app
 

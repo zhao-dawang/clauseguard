@@ -30,7 +30,7 @@ class VerificationReport(BaseModel):
 
 
 def hydrate_law_ids(
-    law_ids: list[str],
+    law_ids: list[str] | str | None,
     allowed_law_ids: set[str],
     corpus: LawCorpus,
     role: UserRole = "auto",
@@ -40,7 +40,16 @@ def hydrate_law_ids(
     blocked: list[str] = []
     seen_valid: set[str] = set()
 
-    for raw_id in law_ids:
+    if law_ids is None:
+        normalized_ids: list[str] = []
+    elif isinstance(law_ids, str):
+        normalized_ids = [law_ids]
+    elif isinstance(law_ids, list):
+        normalized_ids = [item for item in law_ids if isinstance(item, str)]
+    else:
+        normalized_ids = []
+
+    for raw_id in normalized_ids:
         law_id = raw_id.strip()
         if not law_id:
             continue

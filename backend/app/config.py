@@ -23,6 +23,7 @@ class Settings(BaseSettings):
     embedding_model: str = ""
 
     rate_limit_per_hour: int = 20
+    trust_proxy_headers: bool = False
     port: int = 7860
 
     max_upload_bytes: int = 5 * 1024 * 1024

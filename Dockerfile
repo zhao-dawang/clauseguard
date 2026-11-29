@@ -1,7 +1,8 @@
 # Stage 1: Build minimalist React/Vite frontend into static dist
 FROM node:22-alpine AS frontend-builder
 WORKDIR /app/frontend
-RUN corepack enable && corepack prepare pnpm@11 --activate
+ENV CI=true
+RUN corepack enable && corepack prepare pnpm@11.7.0 --activate
 COPY frontend/package.json frontend/pnpm-lock.yaml frontend/pnpm-workspace.yaml ./
 RUN pnpm install --frozen-lockfile
 COPY frontend/ ./
@@ -27,4 +28,4 @@ COPY --from=frontend-builder /app/frontend/dist /app/frontend/dist
 
 EXPOSE 7860
 
-CMD ["sh", "-c", "uv run uvicorn app.main:app --host 0.0.0.0 --port ${PORT:-7860}"]
+CMD ["sh", "-c", "uv run --no-sync uvicorn app.main:app --host 0.0.0.0 --port ${PORT:-7860}"]

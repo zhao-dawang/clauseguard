@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import asyncio
 import json
 import re
 import time
@@ -108,15 +109,26 @@ class ContractReviewService:
         self._corpus = corpus
         self._retriever = retriever
         self._settings = settings
+        self._openai_client: AsyncOpenAI | None = None
+
+    def _get_openai_client(self) -> AsyncOpenAI:
+        if self._openai_client is None:
+            self._openai_client = AsyncOpenAI(
+                api_key=self._settings.ai_api_key.strip(),
+                base_url=self._settings.ai_base_url.strip(),
+                timeout=self._settings.llm_timeout_seconds,
+            )
+        return self._openai_client
+
+    async def aclose(self) -> None:
+        if self._openai_client is not None:
+            await self._openai_client.close()
+            self._openai_client = None
 
     async def _raw_openai_request(
         self, system_prompt: str, user_prompt: str
     ) -> tuple[str, int | None, int | None]:
-        client = AsyncOpenAI(
-            api_key=self._settings.ai_api_key.strip(),
-            base_url=self._settings.ai_base_url.strip(),
-            timeout=self._settings.llm_timeout_seconds,
-        )
+        client = self._get_openai_client()
         resp = await client.chat.completions.create(
             model=self._settings.ai_model.strip(),
             temperature=0.1,
@@ -193,7 +205,13 @@ class ContractReviewService:
         clause_candidates: dict[str, list[LawEntry]] = {}
         session_law_map: dict[str, LawEntry] = {}
         for clause in clauses:
-            hits = self._retriever.retrieve(clause.text, category=eff_cat, role=eff_role, top_k=5)
+            hits = await asyncio.to_thread(
+                self._retriever.retrieve,
+                clause.text,
+                category=eff_cat,
+                role=eff_role,
+                top_k=5,
+            )
             clause_candidates[clause.clause_id] = [h.law for h in hits]
             for h in hits:
                 session_law_map[h.law.law_id] = h.law
@@ -339,8 +357,12 @@ class ContractReviewService:
         law_map: dict[str, LawEntry] = {}
         payload = []
         for d in raw_diffs:
-            hits = self._retriever.retrieve(
-                d.new_text or d.old_text, category=eff_cat, role=eff_role, top_k=5
+            hits = await asyncio.to_thread(
+                self._retriever.retrieve,
+                d.new_text or d.old_text,
+                category=eff_cat,
+                role=eff_role,
+                top_k=5,
             )
             for h in hits:
                 law_map[h.law.law_id] = h.law
@@ -356,10 +378,19 @@ class ContractReviewService:
 
         sys_p, usr_p = build_diff_prompts(payload, list(law_map.values()))
         raw_content, _, _ = await self._call_llm_json(sys_p, usr_p)
-        parsed = json.loads(_strip_json_fences(raw_content))
+        try:
+            parsed = json.loads(_strip_json_fences(raw_content))
+            if not isinstance(parsed, dict):
+                raise ValueError("Expected JSON object")
+        except Exception as exc:
+            raise LLMServiceError(
+                "AI 对比结果格式异常，请稍后重试或切换「离线演示模式」。",
+                status_code=502,
+            ) from exc
+        raw_changes = parsed.get("changes", [])
         by_id = {
             item["diff_id"]: item
-            for item in (parsed.get("changes", []) if isinstance(parsed, dict) else [])
+            for item in (raw_changes if isinstance(raw_changes, list) else [])
             if isinstance(item, dict) and "diff_id" in item
         }
         allowed = set(law_map.keys())
@@ -411,14 +442,20 @@ class ContractReviewService:
         if req.demo_mode or not self._settings.online_ready:
             return followup_offline_demo(req, corpus=self._corpus, retriever=self._retriever)
 
-        hits = self._retriever.retrieve(
-            req.question, category=req.contract_type, role=req.user_role, top_k=5
+        context_text = "\n".join(c.text for c in req.clauses) + "\n" + req.question
+        eff_cat, eff_role, _ = infer_contract_context(context_text, req.contract_type, req.user_role)
+        hits = await asyncio.to_thread(
+            self._retriever.retrieve,
+            req.question,
+            category=eff_cat,
+            role=eff_role,
+            top_k=5,
         )
         law_map = {h.law.law_id: h.law for h in hits}
         for r in req.risks:
             for c in r.citations:
                 entry = self._corpus.get(c.law_id)
-                if entry and self._corpus.is_allowed_for_role(entry, req.user_role):
+                if entry and self._corpus.is_allowed_for_role(entry, eff_role):
                     law_map[entry.law_id] = entry
 
         summary_lines = [f"[{c.clause_id}] {c.title}: {c.text[:140]}" for c in req.clauses[:12]]
@@ -426,13 +463,21 @@ class ContractReviewService:
             req.question,
             "\n".join(summary_lines) or "（未附完整原文，按用户追问直接检索现行法规回答）",
             list(law_map.values()),
-            req.user_role,
+            eff_role,
         )
         raw_content, _, _ = await self._call_llm_json(sys_p, usr_p)
-        parsed = json.loads(_strip_json_fences(raw_content))
+        try:
+            parsed = json.loads(_strip_json_fences(raw_content))
+            if not isinstance(parsed, dict):
+                raise ValueError("Expected JSON object")
+        except Exception as exc:
+            raise LLMServiceError(
+                "AI 追问返回格式异常，请稍后重试或切换「离线演示模式」。",
+                status_code=502,
+            ) from exc
         answer = str(parsed.get("answer", "")).strip() or "暂未能生成有效答复，请换个问法重试。"
-        raw_ids = parsed.get("cited_law_ids", []) if isinstance(parsed, dict) else []
-        citations, blocked = hydrate_law_ids(raw_ids, set(law_map.keys()), self._corpus, req.user_role)
+        raw_ids = parsed.get("cited_law_ids", [])
+        citations, blocked = hydrate_law_ids(raw_ids, set(law_map.keys()), self._corpus, eff_role)
 
         return FollowUpResponse(
             answer=answer,

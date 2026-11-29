@@ -1,35 +1,57 @@
-import { AlertTriangle, GitCompareArrows, Loader2, Scale, ShieldAlert, Upload } from "lucide-react";
+import { AlertTriangle, GitCompareArrows, Info, Loader2, Scale, ShieldAlert, Upload } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { parseDocument, runDiff } from "../lib/api";
-import type { DiffResult, DiffSample } from "../types/api";
+import type { ContractCategory, DiffResult, DiffSample, UserRole } from "../types/api";
 
 interface DiffViewProps {
   diffSample: DiffSample | null;
   demoMode: boolean;
 }
 
+const ROLE_OPTIONS: Array<{ id: UserRole; label: string }> = [
+  { id: "auto", label: "自动识别" },
+  { id: "tenant", label: "租客" },
+  { id: "employee", label: "正式入职" },
+  { id: "intern", label: "在校实习" },
+  { id: "consumer", label: "消费/培训" },
+];
+
 export function DiffView({ diffSample, demoMode }: DiffViewProps) {
   const [oldText, setOldText] = useState(diffSample?.old_text || "");
   const [newText, setNewText] = useState(diffSample?.new_text || "");
+  const [selectedRole, setSelectedRole] = useState<UserRole>("auto");
   const [result, setResult] = useState<DiffResult | null>(null);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const oldFileRef = useRef<HTMLInputElement | null>(null);
   const newFileRef = useRef<HTMLInputElement | null>(null);
 
-  const executeDiff = async (o: string, n: string) => {
+  const executeDiff = async (o: string, n: string, roleOverride?: UserRole) => {
     if (!o.trim() || !n.trim()) {
       setError("请同时提供旧版和新版两份合同文本。");
       return;
     }
     setLoading(true);
     setError(null);
+    const isPresetUnchanged = Boolean(
+      diffSample && o === diffSample.old_text && n === diffSample.new_text,
+    );
+    const effectiveRole = roleOverride ?? selectedRole;
+    const reqCategory: ContractCategory = isPresetUnchanged
+      ? diffSample?.category || "auto"
+      : "auto";
+    const reqRole: UserRole =
+      effectiveRole !== "auto"
+        ? effectiveRole
+        : isPresetUnchanged
+          ? diffSample?.role || "auto"
+          : "auto";
     try {
       const res = await runDiff({
         old_text: o,
         new_text: n,
-        contract_type: diffSample?.category || "auto",
-        user_role: diffSample?.role || "auto",
+        contract_type: reqCategory,
+        user_role: reqRole,
         demo_mode: demoMode,
       });
       setResult(res);
@@ -72,15 +94,33 @@ export function DiffView({ diffSample, demoMode }: DiffViewProps) {
           </p>
         </div>
 
-        <button
-          type="button"
-          onClick={() => void executeDiff(oldText, newText)}
-          disabled={loading}
-          className="px-4 py-2 rounded-lg bg-[#163A2E] hover:bg-[#1F4D3D] text-white text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer disabled:opacity-60"
-        >
-          {loading ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <GitCompareArrows className="w-3.5 h-3.5" />}
-          {loading ? "正在比对..." : "开始抓鬼对比"}
-        </button>
+        <div className="flex flex-wrap items-center gap-2">
+          <div className="inline-flex flex-wrap items-center gap-1 text-xs">
+            {ROLE_OPTIONS.map((opt) => (
+              <button
+                key={opt.id}
+                type="button"
+                onClick={() => setSelectedRole(opt.id)}
+                className={`px-2.5 py-1.5 rounded-lg border transition cursor-pointer ${
+                  selectedRole === opt.id
+                    ? "bg-[#163A2E] text-white border-[#163A2E] font-medium"
+                    : "bg-white text-[#57534E] border-[#E6E0D3] hover:border-[#163A2E]/40"
+                }`}
+              >
+                {opt.label}
+              </button>
+            ))}
+          </div>
+          <button
+            type="button"
+            onClick={() => void executeDiff(oldText, newText)}
+            disabled={loading}
+            className="px-4 py-2 rounded-lg bg-[#163A2E] hover:bg-[#1F4D3D] text-white text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer disabled:opacity-60"
+          >
+            {loading ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <GitCompareArrows className="w-3.5 h-3.5" />}
+            {loading ? "正在比对..." : "开始抓鬼对比"}
+          </button>
+        </div>
       </header>
 
       {/* Dual Text Input Cards */}
@@ -156,6 +196,13 @@ export function DiffView({ diffSample, demoMode }: DiffViewProps) {
 
       {result && (
         <div className="space-y-4">
+          {result.role_notice && (
+            <div className="rounded-xl border border-[#FDE68A] bg-[#FFFBEB] px-3.5 py-2.5 text-xs leading-relaxed text-[#92400E] flex items-start gap-2">
+              <Info className="w-4 h-4 shrink-0 mt-0.5 text-[#B45309]" />
+              <span>{result.role_notice}</span>
+            </div>
+          )}
+
           <div className="rounded-xl border border-[#E6E0D3] bg-[#FBF9F5] px-4 py-3 flex flex-wrap items-center justify-between gap-2 text-xs">
             <span className="font-semibold text-[#1C1917]">{result.overall_alert}</span>
             <span className="text-[#78716C] font-mono">
@@ -246,6 +293,8 @@ export function DiffView({ diffSample, demoMode }: DiffViewProps) {
               </div>
             </article>
           ))}
+
+          <p className="text-[11px] leading-relaxed text-[#78716C] pt-1">{result.disclaimer}</p>
         </div>
       )}
     </div>

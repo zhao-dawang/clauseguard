@@ -9,7 +9,7 @@ import {
   Send,
   ShieldCheck,
 } from "lucide-react";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { askFollowUp } from "../lib/api";
 import type { FollowUpResponse, ReviewResult, RiskItem } from "../types/api";
 
@@ -33,6 +33,15 @@ export function RiskInspector({
   const [asking, setAsking] = useState(false);
   const [followUpAnswer, setFollowUpAnswer] = useState<FollowUpResponse | null>(null);
   const [followUpError, setFollowUpError] = useState<string | null>(null);
+
+  // Clear contract-specific follow-up Q&A and expanded statute state whenever contract switches
+  useEffect(() => {
+    setExpandedLaws({});
+    setFollowUpOpen(false);
+    setQuestion("");
+    setFollowUpAnswer(null);
+    setFollowUpError(null);
+  }, [result]);
 
   const selectedRisk: RiskItem | undefined = result.risks.find(
     (r) => r.clause_id === selectedClauseId,

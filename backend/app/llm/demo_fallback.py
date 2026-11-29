@@ -502,22 +502,24 @@ def followup_offline_demo(
     corpus: LawCorpus,
     retriever: HybridRetriever,
 ) -> FollowUpResponse:
+    context_text = "\n".join(c.text for c in req.clauses) + "\n" + req.question
+    eff_cat, eff_role, _ = infer_contract_context(context_text, req.contract_type, req.user_role)
     hits = retriever.retrieve(
         req.question,
-        category=req.contract_type,
-        role=req.user_role,
+        category=eff_cat,
+        role=eff_role,
         top_k=3,
     )
     allowed = {h.law.law_id for h in hits}
     top_ids = [h.law.law_id for h in hits[:2] if h.rrf_score > 0]
-    citations, _ = hydrate_law_ids(top_ids, allowed, corpus, req.user_role)
+    citations, _ = hydrate_law_ids(top_ids, allowed, corpus, eff_role)
 
     if citations:
         lines = [
             f"针对你的问题，已从现行中国官方成文法库检索到 {len(citations)} 条最直接依据："
         ]
         for idx, c in enumerate(citations, start=1):
-            lines.append(f"{idx}. **{c.law_name}{c.article}**：{c.plain_summary}")
+            lines.append(f"{idx}. {c.law_name}{c.article}：{c.plain_summary}")
         lines.append(
             "实操建议：沟通时保留微信文字或录音留痕，坚持要求按现行法规修改合同再签字；如需针对当前具体条款定制多轮谈判策略，可切换至「在线 AI」模式。"
         )

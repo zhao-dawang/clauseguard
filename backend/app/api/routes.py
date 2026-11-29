@@ -4,8 +4,9 @@ import asyncio
 import json
 from collections.abc import AsyncGenerator
 
-from fastapi import APIRouter, File, HTTPException, Query, Request, UploadFile
+from fastapi import APIRouter, HTTPException, Query, Request
 from fastapi.responses import StreamingResponse
+from python_multipart.multipart import MultipartParser, parse_options_header
 
 from app.eval.runner import run_local_eval
 from app.llm.client import LLMServiceError
@@ -30,9 +31,14 @@ router = APIRouter(prefix="/api")
 
 
 def _client_ip(request: Request) -> str:
-    forwarded = request.headers.get("x-forwarded-for")
-    if forwarded:
-        return forwarded.split(",")[0].strip()
+    settings = request.app.state.settings
+    if settings.trust_proxy_headers:
+        forwarded = request.headers.get("x-forwarded-for")
+        if forwarded:
+            parts = [p.strip() for p in forwarded.split(",") if p.strip()]
+            if parts:
+                # Rightmost proxy-appended entry resists client-spoofed prefix injection
+                return parts[-1]
     return request.client.host if request.client else "127.0.0.1"
 
 
@@ -85,13 +91,98 @@ async def list_laws(
     }
 
 
+async def _read_single_upload_in_memory(
+    request: Request, max_bytes: int
+) -> tuple[str, bytes]:
+    """Stream multipart upload strictly in memory (zero SpooledTemporaryFile disk spill)."""
+    content_type = request.headers.get("content-type", "")
+    ct_value, ct_params = parse_options_header(content_type.encode("latin-1"))
+    boundary = ct_params.get(b"boundary")
+    if ct_value != b"multipart/form-data" or not boundary:
+        raise HTTPException(status_code=422, detail="请使用文件表单方式上传合同文档。")
+
+    max_body = max_bytes + 64 * 1024
+    raw_len = request.headers.get("content-length")
+    if raw_len and raw_len.isdigit() and int(raw_len) > max_body:
+        raise HTTPException(
+            status_code=413,
+            detail=f"文件大小超过限制（最大支持 {max_bytes // (1024 * 1024)} MB），请压缩后再上传或直接粘贴文本。",
+        )
+
+    filename: str | None = None
+    file_buf = bytearray()
+    current_headers: dict[bytes, bytes] = {}
+    cur_header_name = bytearray()
+    cur_header_val = bytearray()
+    in_target_file = False
+    found_file = False
+
+    def on_part_begin() -> None:
+        nonlocal current_headers, in_target_file
+        current_headers = {}
+        in_target_file = False
+
+    def on_header_field(data: bytes, start: int, end: int) -> None:
+        cur_header_name.extend(data[start:end])
+
+    def on_header_value(data: bytes, start: int, end: int) -> None:
+        cur_header_val.extend(data[start:end])
+
+    def on_header_end() -> None:
+        current_headers[bytes(cur_header_name).lower()] = bytes(cur_header_val)
+        cur_header_name.clear()
+        cur_header_val.clear()
+
+    def on_headers_finished() -> None:
+        nonlocal filename, in_target_file, found_file
+        disp = current_headers.get(b"content-disposition", b"")
+        _, params = parse_options_header(disp)
+        if params.get(b"name") == b"file" or b"filename" in params:
+            if not found_file:
+                in_target_file = True
+                found_file = True
+                raw_fn = params.get(b"filename", b"contract.txt")
+                filename = raw_fn.decode("utf-8", errors="replace")
+
+    def on_part_data(data: bytes, start: int, end: int) -> None:
+        if in_target_file:
+            file_buf.extend(data[start:end])
+
+    parser = MultipartParser(
+        boundary,
+        {
+            "on_part_begin": on_part_begin,
+            "on_header_field": on_header_field,
+            "on_header_value": on_header_value,
+            "on_header_end": on_header_end,
+            "on_headers_finished": on_headers_finished,
+            "on_part_data": on_part_data,
+        },
+    )
+
+    total_received = 0
+    async for chunk in request.stream():
+        total_received += len(chunk)
+        if total_received > max_body:
+            raise HTTPException(
+                status_code=413,
+                detail=f"文件大小超过限制（最大支持 {max_bytes // (1024 * 1024)} MB），请压缩后再上传或直接粘贴文本。",
+            )
+        parser.write(chunk)
+    parser.finalize()
+
+    if not found_file:
+        raise HTTPException(status_code=422, detail="未检测到上传的合同文件，请重新选择。")
+    return filename or "contract.txt", bytes(file_buf)
+
+
 @router.post("/parse", response_model=ParseResponse)
-async def parse_document(request: Request, file: UploadFile = File(...)) -> ParseResponse:
+async def parse_document(request: Request) -> ParseResponse:
     settings = request.app.state.settings
-    data = await file.read()
+    filename, data = await _read_single_upload_in_memory(request, settings.max_upload_bytes)
     try:
         text = extract_text_from_bytes(
-            filename=file.filename or "contract.txt",
+            filename=filename,
             data=data,
             max_bytes=settings.max_upload_bytes,
             max_chars=settings.max_text_chars,
@@ -102,7 +193,7 @@ async def parse_document(request: Request, file: UploadFile = File(...)) -> Pars
         raise HTTPException(status_code=exc.status_code, detail=str(exc)) from exc
 
     return ParseResponse(
-        filename=file.filename or "contract.txt",
+        filename=filename,
         text=text,
         char_count=len(text),
         clause_count=len(clauses),
@@ -118,14 +209,13 @@ def _sse_pack(event: str, payload: dict) -> str:
 
 @router.post("/review/stream")
 async def review_stream(request: Request, body: ReviewStreamRequest) -> StreamingResponse:
-    _enforce_online_rate_limit(request, body.demo_mode)
-
     settings = request.app.state.settings
     if len(body.text) > settings.max_text_chars:
         raise HTTPException(
             status_code=422,
             detail=f"合同正文共 {len(body.text)} 字，超过单次最大限制（{settings.max_text_chars} 字）。",
         )
+    _enforce_online_rate_limit(request, body.demo_mode)
 
     service = request.app.state.review_service
 
@@ -191,6 +281,12 @@ async def review_stream(request: Request, body: ReviewStreamRequest) -> Streamin
 
 @router.post("/diff", response_model=DiffResult)
 async def diff_contracts(request: Request, body: DiffRequest) -> DiffResult:
+    settings = request.app.state.settings
+    if len(body.old_text) > settings.max_text_chars or len(body.new_text) > settings.max_text_chars:
+        raise HTTPException(
+            status_code=422,
+            detail=f"单份对比合同正文超过最大限制（{settings.max_text_chars} 字）。",
+        )
     _enforce_online_rate_limit(request, body.demo_mode)
     service = request.app.state.review_service
     try:
