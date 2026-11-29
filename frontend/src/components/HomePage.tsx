@@ -1,0 +1,191 @@
+import { ArrowRight, Camera, ShieldCheck, Upload } from "lucide-react";
+import type { SampleContract } from "../types/api";
+
+interface HomePageProps {
+  samples: SampleContract[];
+  lawsCount: number;
+  onOpenImport: () => void;
+  onOpenSample: (sampleId: string) => void;
+}
+
+const SCENARIO_META = [
+  {
+    num: "01",
+    sampleId: "rental_trap",
+    title: "租房避坑",
+    summary: "识破阳台隔断、提灯定损扣押金、大修转嫁、擅自入室与暴力换锁清场。",
+    cta: "体验租房样例",
+  },
+  {
+    num: "02",
+    sampleId: "employment_offer_trap",
+    title: "毕业入职与竞业",
+    summary: "揪出试用期超限、薪资打折、自愿放弃社保无效、扣押证件与全行业竞业。",
+    cta: "体验入职样例",
+  },
+  {
+    num: "03",
+    sampleId: "intern_training_trap",
+    title: "在校实习与培训贷",
+    summary: "代码层隔离正式劳动法，依《民法典》与消保新规识破生死免责与培训贷。",
+    cta: "体验实习样例",
+  },
+];
+
+export function HomePage({
+  samples,
+  lawsCount,
+  onOpenImport,
+  onOpenSample,
+}: HomePageProps) {
+  const defaultRentalId = samples[0]?.sample_id || "rental_trap";
+
+  return (
+    <main className="flex-1 w-full">
+      <div className="max-w-6xl mx-auto px-4 sm:px-8 pt-10 pb-16 sm:pt-20 sm:pb-24">
+        {/* Asymmetric Editorial Magazine Hero */}
+        <section className="grid grid-cols-1 lg:grid-cols-12 gap-10 lg:gap-14 items-center">
+          <div className="lg:col-span-7 space-y-6">
+            <div className="inline-flex items-center gap-2 text-xs tracking-[0.14em] uppercase text-[#163A2E] font-medium">
+              <ShieldCheck className="w-4 h-4" />
+              <span>现行中国成文法 · {lawsCount} 条官方逐字核验</span>
+            </div>
+
+            <h1 className="font-editorial text-[34px] sm:text-[50px] font-bold leading-[1.2] tracking-tight text-[#1C1917]">
+              签字之前，
+              <br />
+              先看清每一行潜台词。
+            </h1>
+
+            <p className="text-[15px] sm:text-base leading-[1.85] text-[#57534E] max-w-xl">
+              专为刚出社会的年轻人打造。无论租房、入职、实习还是培训协议，上传文档或直接拍照，逐条标出侵害权益的坑，给出 100% 官方现行法条依据与谈判话术。
+            </p>
+
+            {/* Primary Editorial Actions */}
+            <div className="flex flex-wrap items-center gap-4 pt-2">
+              <button
+                type="button"
+                onClick={onOpenImport}
+                className="px-6 py-3 rounded-full bg-[#163A2E] hover:bg-[#1F4D3D] text-white text-sm font-medium inline-flex items-center gap-2 shadow-sm transition cursor-pointer"
+              >
+                <Upload className="w-4 h-4" />
+                <span>上传文档 / 拍照审阅</span>
+              </button>
+
+              <button
+                type="button"
+                onClick={() => onOpenSample(defaultRentalId)}
+                className="px-2 py-2 text-sm font-medium text-[#163A2E] hover:opacity-75 inline-flex items-center gap-1.5 underline underline-offset-4 decoration-[#163A2E]/40 transition cursor-pointer"
+              >
+                <span>直接体验租房高危样例</span>
+                <ArrowRight className="w-4 h-4" />
+              </button>
+            </div>
+
+            {/* Quiet Editorial Trust Strip */}
+            <div className="pt-4 flex flex-wrap items-center gap-x-7 gap-y-2 text-xs text-[#78716C]">
+              <span>
+                <strong className="font-editorial text-sm text-[#1C1917] mr-1">
+                  2025 新规
+                </strong>
+                已收录住房租赁条例与劳动解释二
+              </span>
+              <span>
+                <strong className="font-editorial text-sm text-[#1C1917] mr-1">
+                  0% 编造
+                </strong>
+                法条白名单硬校验回填原文
+              </span>
+              <span className="inline-flex items-center gap-1">
+                <Camera className="w-3.5 h-3.5 text-[#163A2E]" />
+                支持 PDF · Word · 拍照 · 相册
+              </span>
+            </div>
+          </div>
+
+          {/* Right Editorial Contract Showcase Card */}
+          <div className="lg:col-span-5">
+            <div
+              role="button"
+              tabIndex={0}
+              onClick={() => onOpenSample(defaultRentalId)}
+              onKeyDown={(e) => {
+                if (e.key === "Enter" || e.key === " ") {
+                  e.preventDefault();
+                  onOpenSample(defaultRentalId);
+                }
+              }}
+              className="group relative rounded-2xl border border-[#DFD8C8] bg-white p-6 sm:p-7 shadow-[0_24px_60px_-24px_rgba(22,58,46,0.22)] transition hover:-translate-y-0.5 cursor-pointer"
+            >
+              <div className="flex items-center justify-between pb-3.5 border-b border-[#EFEAE0]">
+                <span className="font-editorial text-sm font-bold text-[#1C1917]">
+                  房屋租赁合同 · 第三条
+                </span>
+                <span className="text-[11px] font-semibold px-2 py-0.5 rounded bg-[#FEF2F2] text-[#B91C1C]">
+                  高危条款
+                </span>
+              </div>
+
+              <div className="py-5 space-y-3 text-sm leading-[1.9] text-[#44403C]">
+                <p>
+                  乙方须缴纳押金 2600 元。退房时房屋墙面、家电须恢复全新原状，否则
+                  <span className="bg-[#FEE2E2]/80 text-[#991B1B] border-b-2 border-[#B91C1C] px-0.5 font-medium">
+                    甲方有权无条件没收全部押金，并另行赔偿 3 个月租金
+                  </span>
+                  作为违约金。
+                </p>
+              </div>
+
+              {/* Official Grounded Verification Seal */}
+              <div className="rounded-xl bg-[#F5F1E7] border border-[#E5DFD2] p-4 space-y-1.5">
+                <div className="flex items-center justify-between gap-2 text-xs">
+                  <span className="font-semibold text-[#163A2E]">
+                    ✓ 官方现行核验 · 《住房租赁条例》第十条
+                  </span>
+                  <span className="text-[11px] text-[#78716C]">2025.09 施行</span>
+                </div>
+                <p className="text-xs leading-relaxed text-[#57534E]">
+                  “除住房租赁合同约定的情形以外，出租人无正当理由不得扣减押金。”
+                </p>
+              </div>
+
+              <div className="mt-4 pt-3 border-t border-[#F0ECE3] flex items-center justify-between text-xs text-[#163A2E] font-medium">
+                <span>点击进入完整逐条批注与谈判话术</span>
+                <ArrowRight className="w-3.5 h-3.5 transition group-hover:translate-x-1" />
+              </div>
+            </div>
+          </div>
+        </section>
+
+        {/* Minimalist 3-Column Hairline Scenario Strip */}
+        <section
+          aria-label="高频防坑场景"
+          className="mt-16 sm:mt-24 pt-10 sm:pt-12 border-t border-[#E5DFD2] grid grid-cols-1 md:grid-cols-3 gap-8 sm:gap-10"
+        >
+          {SCENARIO_META.map((item) => (
+            <button
+              key={item.num}
+              type="button"
+              onClick={() => onOpenSample(item.sampleId)}
+              className="group text-left space-y-2.5 cursor-pointer"
+            >
+              <div className="font-editorial text-xs tracking-widest text-[#8C857B]">
+                {item.num}
+              </div>
+              <h2 className="font-editorial text-lg font-bold text-[#1C1917] group-hover:text-[#163A2E] transition">
+                {item.title}
+              </h2>
+              <p className="text-[13px] leading-relaxed text-[#57534E]">
+                {item.summary}
+              </p>
+              <div className="pt-1 text-xs font-medium text-[#163A2E] inline-flex items-center gap-1">
+                <span>{item.cta}</span>
+                <ArrowRight className="w-3.5 h-3.5 transition group-hover:translate-x-1" />
+              </div>
+            </button>
+          ))}
+        </section>
+      </div>
+    </main>
+  );
+}

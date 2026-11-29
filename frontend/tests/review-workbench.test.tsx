@@ -14,16 +14,16 @@ const MOCK_REVIEW_A: ReviewResult = {
     {
       clause_id: "C01",
       title: "第一条 押金约定",
-      text: "乙方提前退租押金不退，且另赔三个月租金。",
+      text: "第一条 押金约定\n乙方提前退租押金不退，且另赔三个月租金。",
       start_char: 0,
-      end_char: 20,
+      end_char: 28,
     },
     {
       clause_id: "C02",
       title: "第二条 维修责任",
-      text: "租赁期间所有电器及主体结构维修均由乙方承担。",
-      start_char: 21,
-      end_char: 44,
+      text: "第二条 维修责任\n租赁期间所有电器及主体结构维修均由乙方承担。",
+      start_char: 29,
+      end_char: 60,
     },
   ],
   risks: [
@@ -108,7 +108,7 @@ const MOCK_SAMPLES: SampleContract[] = [
   },
 ];
 
-describe("ClauseGuard ReviewWorkbench", () => {
+describe("ClauseGuard Editorial Website & ReviewWorkbench", () => {
   it("builds a clean Markdown report containing official verified statutes and 12348 notice", () => {
     const md = buildMarkdownReport(MOCK_REVIEW_A.contract_title, MOCK_REVIEW_A);
     expect(md).toContain("毕业生首次租房合同");
@@ -117,7 +117,7 @@ describe("ClauseGuard ReviewWorkbench", () => {
     expect(md).toContain("房东您好");
   });
 
-  it("renders preloaded sample immediately and syncs right inspector when clicking another clause", async () => {
+  it("lands on spacious editorial HomePage and enters ReviewWorkbench with clause sync", async () => {
     vi.stubGlobal(
       "fetch",
       vi.fn(async (url: string) => {
@@ -153,7 +153,14 @@ describe("ClauseGuard ReviewWorkbench", () => {
 
     render(<App />);
 
-    // Preloaded first risky clause is shown immediately
+    // Editorial magazine hero renders first
+    await waitFor(() => {
+      expect(screen.getByText(/先看清每一行潜台词/)).toBeInTheDocument();
+    });
+
+    // Click through to the rental sample review workbench
+    fireEvent.click(screen.getByRole("button", { name: /直接体验租房高危样例/ }));
+
     await waitFor(() => {
       expect(screen.getByText("克扣押金与天价违约金")).toBeInTheDocument();
     });
@@ -167,7 +174,7 @@ describe("ClauseGuard ReviewWorkbench", () => {
     expect(screen.getByText(/第七百一十二条/)).toBeInTheDocument();
   });
 
-  it("shows top error banner with 1-click fallback to offline demo on online API failure", async () => {
+  it("shows single-entry camera/album sheet in ImportModal and 1-click demo fallback on API error", async () => {
     let streamCalls = 0;
     vi.stubGlobal(
       "fetch",
@@ -221,11 +228,16 @@ describe("ClauseGuard ReviewWorkbench", () => {
 
     render(<App />);
     await waitFor(() => {
-      expect(screen.getByText("克扣押金与天价违约金")).toBeInTheDocument();
+      expect(screen.getByText(/先看清每一行潜台词/)).toBeInTheDocument();
     });
 
-    // Open import modal and submit custom text to trigger online stream error
-    fireEvent.click(screen.getByRole("button", { name: /导入合同/ }));
+    // Open import modal from hero CTA and test single-entry photo/album chooser
+    fireEvent.click(screen.getByRole("button", { name: /上传文档 \/ 拍照审阅/ }));
+    fireEvent.click(screen.getByRole("button", { name: /拍照 \/ 相册拍纸质合同/ }));
+    expect(screen.getByRole("button", { name: /现场拍照/ })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: /从相册选择/ })).toBeInTheDocument();
+
+    // Paste text & submit to trigger online stream error
     const textarea = screen.getByPlaceholderText(/粘贴合同全文/);
     fireEvent.change(textarea, {
       target: { value: "第一条 押金\n乙方提前退租押金不退。" },
@@ -236,7 +248,6 @@ describe("ClauseGuard ReviewWorkbench", () => {
       expect(screen.getByText(/余额不足/)).toBeInTheDocument();
     });
 
-    // Click 1-click fallback to offline demo
     fireEvent.click(screen.getByRole("button", { name: /一键切离线演示/ }));
     await waitFor(() => {
       expect(screen.queryByText(/余额不足/)).not.toBeInTheDocument();
@@ -298,7 +309,6 @@ describe("ClauseGuard ReviewWorkbench", () => {
         }
         if (url.includes("/api/review/stream")) {
           capturedSignal = init?.signal ?? undefined;
-          // Never resolves until aborted
           return new Promise<Response>(() => {});
         }
         return Promise.resolve(new Response("{}", { status: 200 }));
@@ -307,11 +317,11 @@ describe("ClauseGuard ReviewWorkbench", () => {
 
     render(<App />);
     await waitFor(() => {
-      expect(screen.getByText("克扣押金与天价违约金")).toBeInTheDocument();
+      expect(screen.getByText(/先看清每一行潜台词/)).toBeInTheDocument();
     });
 
-    // Start slow custom review
-    fireEvent.click(screen.getByRole("button", { name: /导入合同/ }));
+    // Open import modal and start slow custom review
+    fireEvent.click(screen.getByRole("button", { name: /^导入合同$/ }));
     fireEvent.change(screen.getByPlaceholderText(/粘贴合同全文/), {
       target: { value: "第一条 押金\n押金不退" },
     });
@@ -322,10 +332,8 @@ describe("ClauseGuard ReviewWorkbench", () => {
       expect(capturedSignal?.aborted).toBe(false);
     });
 
-    // Switch sample mid-flight -> must abort stale request immediately
-    fireEvent.change(screen.getByLabelText("选择示范合同"), {
-      target: { value: "employment_offer_trap" },
-    });
+    // Switch sample tab mid-flight -> must abort stale request immediately
+    fireEvent.click(screen.getByRole("button", { name: /毕业入职样例/ }));
     expect(capturedSignal?.aborted).toBe(true);
     await waitFor(() => {
       expect(screen.getByText("试用期严重超法定上限")).toBeInTheDocument();

@@ -161,6 +161,8 @@ describe("Code Review Fixes (Findings #1, #10, #11)", () => {
     );
 
     render(<App />);
+    await waitFor(() => expect(screen.getByText(/先看清每一行潜台词/)).toBeInTheDocument());
+    fireEvent.click(screen.getByRole("button", { name: /直接体验租房高危样例/ }));
     await waitFor(() => expect(screen.getByText("租房风险A")).toBeInTheDocument());
 
     fireEvent.click(screen.getByRole("button", { name: /针对这份合同继续追问/ }));
@@ -170,8 +172,8 @@ describe("Code Review Fixes (Findings #1, #10, #11)", () => {
     fireEvent.click(screen.getByRole("button", { name: /^追问$/ }));
     await waitFor(() => expect(screen.getByText("这是租房合同A专属追问回复内容。")).toBeInTheDocument());
 
-    // Switch to contract B -> stale follow-up answer from contract A MUST vanish!
-    fireEvent.change(screen.getByLabelText("选择示范合同"), { target: { value: "s2" } });
+    // Switch to contract B via editorial tab -> stale follow-up answer from contract A MUST vanish!
+    fireEvent.click(screen.getByRole("button", { name: "实习" }));
     await waitFor(() => expect(screen.getByText("实习风险B")).toBeInTheDocument());
     expect(screen.queryByText("这是租房合同A专属追问回复内容。")).not.toBeInTheDocument();
   });

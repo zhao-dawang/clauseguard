@@ -17,6 +17,7 @@ class Settings(BaseSettings):
     ai_api_key: str = ""
     ai_base_url: str = "https://api.deepseek.com/v1"
     ai_model: str = "deepseek-chat"
+    ai_vision_model: str = ""
 
     embedding_api_key: str = ""
     embedding_base_url: str = ""

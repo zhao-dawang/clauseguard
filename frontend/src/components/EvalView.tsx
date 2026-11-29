@@ -31,7 +31,7 @@ export function EvalView() {
   }, []);
 
   return (
-    <div className="flex-1 px-4 sm:px-6 py-5 pb-20 md:pb-8 max-w-6xl w-full mx-auto space-y-5">
+    <main className="flex-1 px-4 sm:px-8 py-6 sm:py-8 max-w-6xl w-full mx-auto space-y-6">
       <header className="flex flex-wrap items-end justify-between gap-3 pb-3 border-b border-[#E6E0D3]">
         <div>
           <h1 className="font-editorial text-xl font-bold text-[#163A2E] flex items-center gap-2">
@@ -252,6 +252,6 @@ export function EvalView() {
           </section>
         </>
       )}
-    </div>
+    </main>
   );
 }

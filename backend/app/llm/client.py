@@ -438,6 +438,46 @@ class ContractReviewService:
             disclaimer=STANDARD_DISCLAIMER,
         )
 
+    async def extract_text_from_images(self, images: list[str]) -> str:
+        """Transcribe verbatim contract clauses from photographed pages via OpenAI-compatible Vision API."""
+        client = self._get_openai_client()
+        vision_model = self._settings.ai_vision_model.strip() or self._settings.ai_model.strip()
+        content_parts: list[dict[str, Any]] = [
+            {
+                "type": "text",
+                "text": (
+                    "请逐字、忠实地转录以下合同照片中的全部文字内容，保持原有的条款编号和换行结构。"
+                    "只输出识别出的合同原文，不要添加任何解释、点评或遗漏关键数字与违约条款。"
+                ),
+            }
+        ]
+        for img_url in images:
+            content_parts.append({"type": "image_url", "image_url": {"url": img_url}})
+
+        try:
+            resp = await client.chat.completions.create(
+                model=vision_model,
+                temperature=0.0,
+                messages=[{"role": "user", "content": content_parts}],  # type: ignore[list-item]
+            )
+            text = (resp.choices[0].message.content or "").strip()
+            if not text:
+                raise LLMServiceError(
+                    "未能从照片中识别到清晰的合同文字，请重新对焦拍摄或在光线充足处重试。",
+                    status_code=422,
+                )
+            return text
+        except LLMServiceError:
+            raise
+        except Exception as exc:
+            lowered = str(exc).lower()
+            if "image" in lowered or "vision" in lowered or "multimodal" in lowered or "400" in lowered:
+                raise LLMServiceError(
+                    "当前配置的模型暂不支持图片识字，请在服务端 .env 配置支持识图的 AI_VISION_MODEL（如千问 VL / 智谱 GLM-4V / DeepSeek 识图模型），或先将合同文字复制粘贴进来审阅。",
+                    status_code=422,
+                ) from exc
+            raise _sanitize_error_message(exc, self._settings.ai_api_key) from exc
+
     async def answer_followup(self, req: FollowUpRequest) -> FollowUpResponse:
         if req.demo_mode or not self._settings.online_ready:
             return followup_offline_demo(req, corpus=self._corpus, retriever=self._retriever)

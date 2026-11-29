@@ -115,6 +115,11 @@ class ReviewStreamRequest(BaseModel):
     demo_mode: bool = False
 
 
+class ParseImagesRequest(BaseModel):
+    images: list[str] = Field(..., min_length=1, max_length=6)
+    demo_mode: bool = False
+
+
 class ParseResponse(BaseModel):
     filename: str
     text: str

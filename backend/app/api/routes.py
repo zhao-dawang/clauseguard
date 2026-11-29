@@ -23,6 +23,7 @@ from app.schemas import (
     EvalRunResult,
     FollowUpRequest,
     FollowUpResponse,
+    ParseImagesRequest,
     ParseResponse,
     ReviewStreamRequest,
 )
@@ -196,6 +197,48 @@ async def parse_document(request: Request) -> ParseResponse:
         filename=filename,
         text=text,
         char_count=len(text),
+        clause_count=len(clauses),
+        inferred_category=category,
+        inferred_role=role,
+        intern_auto_detected=auto_intern,
+    )
+
+
+@router.post("/parse-images", response_model=ParseResponse)
+async def parse_images(request: Request, body: ParseImagesRequest) -> ParseResponse:
+    settings = request.app.state.settings
+    if body.demo_mode or not settings.online_ready:
+        raise HTTPException(
+            status_code=422,
+            detail="拍照/相册识字（OCR）需要配置支持识图的在线 AI 模型（AI_API_KEY / AI_VISION_MODEL）。当前免 Key 演示模式下可直接粘贴文字、上传 PDF/Word 文档，或点击下方样例一键体验。",
+        )
+
+    total_chars = sum(len(img) for img in body.images)
+    # ~7MB base64 ceiling (~5MB raw images total)
+    if total_chars > 7 * 1024 * 1024:
+        raise HTTPException(
+            status_code=413,
+            detail="上传的合同照片总体积过大，请减少页数（最多 6 页）后重试。",
+        )
+    for img in body.images:
+        if not img.startswith("data:image/"):
+            raise HTTPException(status_code=422, detail="仅支持 JPG / PNG / WebP 格式的合同照片。")
+
+    _enforce_online_rate_limit(request, demo_mode=False)
+    service = request.app.state.review_service
+    try:
+        extracted = await service.extract_text_from_images(body.images)
+        clauses = split_clauses(extracted, max_chars=settings.max_text_chars)
+        category, role, auto_intern = infer_contract_context(extracted)
+    except DocumentParseError as exc:
+        raise HTTPException(status_code=exc.status_code, detail=str(exc)) from exc
+    except LLMServiceError as exc:
+        raise HTTPException(status_code=exc.status_code, detail=str(exc)) from exc
+
+    return ParseResponse(
+        filename=f"拍照合同（{len(body.images)}页）",
+        text=extracted,
+        char_count=len(extracted),
         clause_count=len(clauses),
         inferred_category=category,
         inferred_role=role,

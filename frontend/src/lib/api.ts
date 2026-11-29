@@ -59,6 +59,21 @@ export async function parseDocument(file: File): Promise<ParseResponse> {
   return res.json();
 }
 
+export async function parseContractImages(
+  images: string[],
+  demoMode: boolean,
+): Promise<ParseResponse> {
+  const res = await fetch("/api/parse-images", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ images, demo_mode: demoMode }),
+  });
+  if (!res.ok) {
+    throw new Error(await extractErrorDetail(res, "识别合同照片文字失败，请稍后重试或粘贴文本。"));
+  }
+  return res.json();
+}
+
 export interface StreamReviewParams {
   text: string;
   title?: string;

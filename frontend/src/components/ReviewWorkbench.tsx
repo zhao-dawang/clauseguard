@@ -1,24 +1,32 @@
-import { AlertCircle, Download, Loader2, Plus, Sparkles } from "lucide-react";
+import { AlertCircle, Download, Loader2, Upload } from "lucide-react";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { streamReview } from "../lib/api";
 import { downloadMarkdownReport } from "../lib/export-report";
 import type {
   ContractCategory,
-  HealthInfo,
   ReviewResult,
   RiskItem,
   SampleContract,
   UserRole,
 } from "../types/api";
 import { ContractPaper } from "./ContractPaper";
-import { ImportModal } from "./ImportModal";
 import { RiskInspector } from "./RiskInspector";
+
+export interface PendingSubmission {
+  title: string;
+  text: string;
+  user_role: UserRole;
+  contract_type: ContractCategory;
+}
 
 interface ReviewWorkbenchProps {
   samples: SampleContract[];
-  health: HealthInfo | null;
+  initialSampleId?: string | null;
+  pendingSubmission?: PendingSubmission | null;
+  onConsumePending?: () => void;
   demoMode: boolean;
   onToggleDemoMode: (next: boolean) => void;
+  onOpenImport: () => void;
 }
 
 const ROLE_LABELS: Record<UserRole, string> = {
@@ -29,25 +37,26 @@ const ROLE_LABELS: Record<UserRole, string> = {
   consumer: "消费者/培训学员",
 };
 
-interface PendingSubmission {
-  title: string;
-  text: string;
-  user_role: UserRole;
-  contract_type: ContractCategory;
-}
+const SHORT_SAMPLE_LABELS: Record<string, string> = {
+  rental_trap: "租房避坑样例",
+  employment_offer_trap: "毕业入职样例",
+  intern_training_trap: "在校实习与培训",
+};
 
 export function ReviewWorkbench({
   samples,
-  health,
+  initialSampleId,
+  pendingSubmission,
+  onConsumePending,
   demoMode,
   onToggleDemoMode,
+  onOpenImport,
 }: ReviewWorkbenchProps) {
   const [activeSampleId, setActiveSampleId] = useState<string>("");
   const [result, setResult] = useState<ReviewResult | null>(null);
   const [selectedClauseId, setSelectedClauseId] = useState<string | null>(null);
   const [onlyRisky, setOnlyRisky] = useState(false);
   const [mobilePane, setMobilePane] = useState<"paper" | "inspector">("paper");
-  const [importOpen, setImportOpen] = useState(false);
 
   const [loading, setLoading] = useState(false);
   const [stageMessage, setStageMessage] = useState<string>("");
@@ -57,34 +66,6 @@ export function ReviewWorkbench({
   const abortRef = useRef<AbortController | null>(null);
   const seqRef = useRef<number>(0);
 
-  // Instant-open preload of the first curated high-risk contract sample
-  useEffect(() => {
-    if (samples.length > 0 && !result) {
-      const first = samples[0];
-      setActiveSampleId(first.sample_id);
-      setResult(first.preset_review);
-      setSelectedClauseId(
-        first.preset_review.risks[0]?.clause_id || first.preset_review.clauses[0]?.clause_id || null,
-      );
-    }
-  }, [samples, result]);
-
-  useEffect(() => {
-    return () => {
-      abortRef.current?.abort();
-    };
-  }, []);
-
-  const risksByClause = useMemo(() => {
-    const map: Record<string, RiskItem> = {};
-    if (result) {
-      for (const r of result.risks) {
-        map[r.clause_id] = r;
-      }
-    }
-    return map;
-  }, [result]);
-
   const cancelInFlight = () => {
     abortRef.current?.abort();
     abortRef.current = null;
@@ -93,9 +74,7 @@ export function ReviewWorkbench({
     setStageMessage("");
   };
 
-  const handleSelectSample = (sampleId: string) => {
-    const found = samples.find((s) => s.sample_id === sampleId);
-    if (!found) return;
+  const applySample = (found: SampleContract) => {
     cancelInFlight();
     setErrorMsg(null);
     setActiveSampleId(found.sample_id);
@@ -105,6 +84,23 @@ export function ReviewWorkbench({
       found.preset_review.risks[0]?.clause_id || found.preset_review.clauses[0]?.clause_id || null,
     );
   };
+
+  // Load requested sample (or default first sample) when entering Review Workbench
+  useEffect(() => {
+    if (samples.length === 0) return;
+    if (pendingSubmission) return;
+    if (initialSampleId) {
+      const target = samples.find((s) => s.sample_id === initialSampleId);
+      if (target && activeSampleId !== target.sample_id) {
+        applySample(target);
+        return;
+      }
+    }
+    if (!result) {
+      applySample(samples[0]);
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [samples, initialSampleId]);
 
   const executeReview = async (payload: PendingSubmission, forceDemo: boolean) => {
     abortRef.current?.abort();
@@ -158,6 +154,32 @@ export function ReviewWorkbench({
     }
   };
 
+  // Run newly imported contract submitted from global ImportModal
+  useEffect(() => {
+    if (pendingSubmission) {
+      const payload = pendingSubmission;
+      onConsumePending?.();
+      void executeReview(payload, demoMode);
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [pendingSubmission]);
+
+  useEffect(() => {
+    return () => {
+      abortRef.current?.abort();
+    };
+  }, []);
+
+  const risksByClause = useMemo(() => {
+    const map: Record<string, RiskItem> = {};
+    if (result) {
+      for (const r of result.risks) {
+        map[r.clause_id] = r;
+      }
+    }
+    return map;
+  }, [result]);
+
   const handleOneClickDemoFallback = () => {
     onToggleDemoMode(true);
     if (lastSubmission) {
@@ -175,89 +197,62 @@ export function ReviewWorkbench({
   };
 
   return (
-    <div className="flex-1 flex flex-col min-w-0">
-      {/* Slim Editorial Top Action Bar */}
-      <header
-        className="sticky top-0 z-20 border-b px-4 sm:px-6 py-2.5 flex flex-wrap items-center justify-between gap-2.5 backdrop-blur-md"
-        style={{
-          backgroundColor: "rgba(246, 243, 236, 0.92)",
-          borderColor: "var(--paper-border)",
-        }}
-      >
-        <div className="flex items-center gap-2.5 min-w-0">
-          <span className="md:hidden font-editorial font-bold text-base text-[#163A2E]">
-            明签
-          </span>
-          <label className="sr-only" htmlFor="sample-select">
-            选择示范合同
-          </label>
-          <select
-            id="sample-select"
-            value={activeSampleId}
-            onChange={(e) => handleSelectSample(e.target.value)}
-            className="max-w-[210px] sm:max-w-xs truncate rounded-lg border border-[#DCD5C6] bg-white px-2.5 py-1.5 text-xs font-medium text-[#1C1917] focus:outline-none focus:border-[#163A2E] cursor-pointer"
-          >
-            {samples.map((s) => (
-              <option key={s.sample_id} value={s.sample_id}>
-                [{s.badge}] {s.title}
-              </option>
-            ))}
-            {activeSampleId === "custom" && (
-              <option value="custom">当前导入：{result?.contract_title || "自定义合同"}</option>
-            )}
-          </select>
-        </div>
-
-        <div className="flex items-center gap-2">
-          {/* Online / Demo Status Switch */}
-          {health?.mode === "online_ready" ? (
-            <button
-              type="button"
-              onClick={() => onToggleDemoMode(!demoMode)}
-              className={`px-2.5 py-1.5 rounded-lg text-xs font-medium border transition cursor-pointer inline-flex items-center gap-1 ${
-                demoMode
-                  ? "bg-white text-[#57534E] border-[#DCD5C6]"
-                  : "bg-[#ECFDF5] text-[#163A2E] border-[#A7F3D0]"
-              }`}
-              title="切换在线AI深度审阅或免Key离线演示模式"
-            >
-              <Sparkles className="w-3.5 h-3.5" />
-              {demoMode ? "离线演示" : "在线 AI"}
-            </button>
-          ) : (
-            <span className="hidden sm:inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg text-xs bg-[#EFECE3] text-[#57534E]">
-              免 Key 演示模式
+    <main className="flex-1 w-full max-w-6xl mx-auto px-4 sm:px-8 py-6 sm:py-8 space-y-5">
+      {/* Clean Editorial Sample Switch Strip (Replaces Clunky Native Dropdown) */}
+      <div className="flex flex-wrap items-center justify-between gap-3 pb-3.5 border-b border-[#E5DFD2]">
+        <div className="flex flex-wrap items-center gap-x-5 gap-y-2 text-xs">
+          <span className="text-[#8C857B]">示范合同：</span>
+          {samples.map((s) => {
+            const active = activeSampleId === s.sample_id;
+            return (
+              <button
+                key={s.sample_id}
+                type="button"
+                onClick={() => applySample(s)}
+                className={`pb-0.5 transition cursor-pointer ${
+                  active
+                    ? "text-[#163A2E] font-semibold border-b border-[#163A2E]"
+                    : "text-[#57534E] hover:text-[#1C1917]"
+                }`}
+              >
+                {SHORT_SAMPLE_LABELS[s.sample_id] || s.badge}
+              </button>
+            );
+          })}
+          {activeSampleId === "custom" && (
+            <span className="text-[#163A2E] font-semibold border-b border-[#163A2E] pb-0.5">
+              我的合同
             </span>
           )}
+        </div>
 
+        <div className="flex items-center gap-3 text-xs">
+          <button
+            type="button"
+            onClick={onOpenImport}
+            className="text-[#163A2E] font-medium hover:underline inline-flex items-center gap-1 cursor-pointer"
+          >
+            <Upload className="w-3.5 h-3.5" />
+            更换文档 / 拍照
+          </button>
           {result && (
             <button
               type="button"
               onClick={() => downloadMarkdownReport(result.contract_title, result)}
-              title="导出 Markdown 避坑审阅报告"
-              className="px-2.5 py-1.5 rounded-lg border border-[#DCD5C6] bg-white hover:bg-[#FBF9F5] text-xs font-medium text-[#44403C] inline-flex items-center gap-1 cursor-pointer"
+              className="text-[#57534E] hover:text-[#1C1917] inline-flex items-center gap-1 cursor-pointer"
             >
               <Download className="w-3.5 h-3.5" />
-              <span className="hidden sm:inline">导出报告</span>
+              导出报告
             </button>
           )}
-
-          <button
-            type="button"
-            onClick={() => setImportOpen(true)}
-            className="px-3 py-1.5 rounded-lg bg-[#163A2E] hover:bg-[#1F4D3D] text-white text-xs font-semibold inline-flex items-center gap-1 shadow-xs transition cursor-pointer"
-          >
-            <Plus className="w-3.5 h-3.5" />
-            导入合同
-          </button>
         </div>
-      </header>
+      </div>
 
       {/* Top Error Banner + One-Click Fallback */}
       {errorMsg && (
         <div
           role="alert"
-          className="mx-4 sm:mx-6 mt-3 rounded-xl border border-[#FECACA] bg-[#FEF2F2] px-4 py-3 flex flex-wrap items-center justify-between gap-3 text-xs text-[#991B1B]"
+          className="rounded-xl border border-[#FECACA] bg-[#FEF2F2] px-4 py-3 flex flex-wrap items-center justify-between gap-3 text-xs text-[#991B1B]"
         >
           <div className="flex items-center gap-2">
             <AlertCircle className="w-4 h-4 shrink-0" />
@@ -266,7 +261,7 @@ export function ReviewWorkbench({
           <button
             type="button"
             onClick={handleOneClickDemoFallback}
-            className="px-3 py-1.5 rounded-lg bg-[#991B1B] text-white font-semibold hover:bg-[#7F1D1D] cursor-pointer"
+            className="px-3.5 py-1.5 rounded-full bg-[#991B1B] text-white font-semibold hover:bg-[#7F1D1D] cursor-pointer"
           >
             一键切离线演示
           </button>
@@ -275,7 +270,7 @@ export function ReviewWorkbench({
 
       {/* SSE Real-Time Stage Progress Bar */}
       {loading && (
-        <div className="mx-4 sm:mx-6 mt-3 rounded-xl border border-[#C6E4D6] bg-[#ECFDF5] px-4 py-2.5 flex items-center gap-2.5 text-xs text-[#163A2E]">
+        <div className="rounded-xl border border-[#C6E4D6] bg-[#ECFDF5] px-4 py-2.5 flex items-center gap-2.5 text-xs text-[#163A2E]">
           <Loader2 className="w-4 h-4 animate-spin shrink-0" />
           <span className="font-medium">{stageMessage || "正在审阅合同条款..."}</span>
         </div>
@@ -283,12 +278,12 @@ export function ReviewWorkbench({
 
       {/* Mobile Pane Toggle (Paper / Inspector) */}
       {result && (
-        <div className="lg:hidden px-4 pt-3">
-          <div className="grid grid-cols-2 rounded-xl border border-[#E6E0D3] bg-[#FBF9F5] p-1 text-xs">
+        <div className="lg:hidden">
+          <div className="grid grid-cols-2 rounded-full border border-[#E6E0D3] bg-[#FBF9F5] p-1 text-xs">
             <button
               type="button"
               onClick={() => setMobilePane("paper")}
-              className={`py-1.5 rounded-lg font-medium transition ${
+              className={`py-1.5 rounded-full font-medium transition ${
                 mobilePane === "paper" ? "bg-white text-[#1C1917] shadow-2xs" : "text-[#78716C]"
               }`}
             >
@@ -297,7 +292,7 @@ export function ReviewWorkbench({
             <button
               type="button"
               onClick={() => setMobilePane("inspector")}
-              className={`py-1.5 rounded-lg font-medium transition ${
+              className={`py-1.5 rounded-full font-medium transition ${
                 mobilePane === "inspector"
                   ? "bg-white text-[#B91C1C] shadow-2xs"
                   : "text-[#78716C]"
@@ -309,53 +304,45 @@ export function ReviewWorkbench({
         </div>
       )}
 
-      {/* Main Split Editorial Workspace (54% Paper / 46% Inspector) */}
-      <main className="flex-1 px-4 sm:px-6 py-4 sm:py-5 pb-20 md:pb-6 max-w-[1440px] w-full mx-auto">
-        {!result ? (
-          <div className="editorial-sheet rounded-2xl p-10 text-center text-sm text-[#78716C]">
-            正在加载示范合同与现行官方成文法库...
+      {/* Editorial Split Workspace */}
+      {!result ? (
+        <div className="editorial-sheet rounded-2xl p-12 text-center text-sm text-[#78716C]">
+          正在加载示范合同与现行官方成文法库...
+        </div>
+      ) : (
+        <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
+          <div
+            className={`lg:col-span-7 ${
+              mobilePane === "paper" ? "block" : "hidden lg:block"
+            }`}
+          >
+            <ContractPaper
+              title={result.contract_title}
+              clauses={result.clauses}
+              risksByClause={risksByClause}
+              selectedClauseId={selectedClauseId}
+              onlyRisky={onlyRisky}
+              onToggleOnlyRisky={setOnlyRisky}
+              onSelectClause={handleSelectClause}
+              roleNotice={result.role_notice}
+              effectiveRoleLabel={ROLE_LABELS[result.effective_role] || "自动识别"}
+            />
           </div>
-        ) : (
-          <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 items-start">
-            <div
-              className={`lg:col-span-7 ${
-                mobilePane === "paper" ? "block" : "hidden lg:block"
-              }`}
-            >
-              <ContractPaper
-                title={result.contract_title}
-                clauses={result.clauses}
-                risksByClause={risksByClause}
-                selectedClauseId={selectedClauseId}
-                onlyRisky={onlyRisky}
-                onToggleOnlyRisky={setOnlyRisky}
-                onSelectClause={handleSelectClause}
-                roleNotice={result.role_notice}
-                effectiveRoleLabel={ROLE_LABELS[result.effective_role] || "自动识别"}
-              />
-            </div>
 
-            <div
-              className={`lg:col-span-5 lg:sticky lg:top-[64px] ${
-                mobilePane === "inspector" ? "block" : "hidden lg:block"
-              }`}
-            >
-              <RiskInspector
-                result={result}
-                selectedClauseId={selectedClauseId}
-                onSelectClause={setSelectedClauseId}
-                demoMode={demoMode}
-              />
-            </div>
+          <div
+            className={`lg:col-span-5 lg:sticky lg:top-[88px] ${
+              mobilePane === "inspector" ? "block" : "hidden lg:block"
+            }`}
+          >
+            <RiskInspector
+              result={result}
+              selectedClauseId={selectedClauseId}
+              onSelectClause={setSelectedClauseId}
+              demoMode={demoMode}
+            />
           </div>
-        )}
-      </main>
-
-      <ImportModal
-        open={importOpen}
-        onClose={() => setImportOpen(false)}
-        onSubmit={(payload) => void executeReview(payload, demoMode)}
-      />
-    </div>
+        </div>
+      )}
+    </main>
   );
 }

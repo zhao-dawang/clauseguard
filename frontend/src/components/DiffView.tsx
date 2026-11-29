@@ -82,7 +82,7 @@ export function DiffView({ diffSample, demoMode }: DiffViewProps) {
   };
 
   return (
-    <div className="flex-1 px-4 sm:px-6 py-5 pb-20 md:pb-8 max-w-6xl w-full mx-auto space-y-5">
+    <main className="flex-1 px-4 sm:px-8 py-6 sm:py-8 max-w-6xl w-full mx-auto space-y-6">
       <header className="flex flex-wrap items-end justify-between gap-3 pb-3 border-b border-[#E6E0D3]">
         <div>
           <h1 className="font-editorial text-xl font-bold text-[#163A2E] flex items-center gap-2">
@@ -131,7 +131,7 @@ export function DiffView({ diffSample, demoMode }: DiffViewProps) {
             <input
               ref={oldFileRef}
               type="file"
-              accept=".pdf,.docx,.txt,.md"
+              accept=".pdf,.docx,.txt,.md,.html,.htm,.rtf,.csv"
               className="hidden"
               onChange={(e) => {
                 const f = e.target.files?.[0];
@@ -162,7 +162,7 @@ export function DiffView({ diffSample, demoMode }: DiffViewProps) {
             <input
               ref={newFileRef}
               type="file"
-              accept=".pdf,.docx,.txt,.md"
+              accept=".pdf,.docx,.txt,.md,.html,.htm,.rtf,.csv"
               className="hidden"
               onChange={(e) => {
                 const f = e.target.files?.[0];
@@ -297,6 +297,6 @@ export function DiffView({ diffSample, demoMode }: DiffViewProps) {
           <p className="text-[11px] leading-relaxed text-[#78716C] pt-1">{result.disclaimer}</p>
         </div>
       )}
-    </div>
+    </main>
   );
 }

@@ -116,7 +116,7 @@ export function RiskInspector({
         {/* Quick Risk Jump Pills */}
         {result.risks.length > 0 && (
           <div className="flex flex-wrap gap-1.5 pt-1">
-            {result.risks.map((risk) => {
+            {result.risks.map((risk, idx) => {
               const active = risk.clause_id === selectedClauseId;
               const isHigh = risk.risk_level === "high";
               return (
@@ -124,7 +124,7 @@ export function RiskInspector({
                   key={risk.clause_id}
                   type="button"
                   onClick={() => onSelectClause(risk.clause_id)}
-                  className={`px-2.5 py-1 rounded-lg text-[11px] font-medium border transition cursor-pointer ${
+                  className={`px-2.5 py-1 rounded-full text-[11px] font-medium border transition cursor-pointer ${
                     active
                       ? isHigh
                         ? "bg-[#B91C1C] text-white border-[#B91C1C]"
@@ -132,7 +132,7 @@ export function RiskInspector({
                       : "bg-white text-[#44403C] border-[#E6E0D3] hover:border-[#163A2E]/40"
                   }`}
                 >
-                  {risk.clause_id} · {risk.title.slice(0, 12)}
+                  {String(idx + 1).padStart(2, "0")} · {risk.title.slice(0, 12)}
                   {risk.title.length > 12 ? "…" : ""}
                 </button>
               );
@@ -146,10 +146,11 @@ export function RiskInspector({
         <div className="space-y-4">
           <div className="flex items-start justify-between gap-2">
             <div>
-              <div className="text-[11px] font-mono text-[#78716C] mb-0.5">
-                {selectedRisk.clause_id}
-                {selectedClause ? ` · ${selectedClause.title}` : ""}
-              </div>
+              {selectedClause && (
+                <div className="text-[11px] text-[#78716C] mb-0.5">
+                  {selectedClause.title}
+                </div>
+              )}
               <h3 className="font-editorial text-base font-bold text-[#1C1917]">
                 {selectedRisk.title}
               </h3>

@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import html
 import io
 import re
 from pathlib import Path
@@ -9,7 +10,7 @@ from pypdf import PdfReader
 
 from app.schemas import ClauseItem, ContractCategory, UserRole
 
-ALLOWED_EXTENSIONS = {".pdf", ".docx", ".txt", ".md"}
+ALLOWED_EXTENSIONS = {".pdf", ".docx", ".txt", ".md", ".html", ".htm", ".rtf", ".csv"}
 
 CLAUSE_HEADER_RE = re.compile(
     r"^(?:"
@@ -83,7 +84,7 @@ def extract_text_from_bytes(
     ext = Path(filename or "").suffix.lower()
     if ext not in ALLOWED_EXTENSIONS:
         raise UnsupportedFileTypeError(
-            "暂仅支持 PDF（.pdf）、Word（.docx）与纯文本（.txt / .md）合同文件。"
+            "暂支持 PDF（.pdf）、Word（.docx）、网页/富文本（.html / .rtf）、表格文本（.csv）与纯文本（.txt / .md）；合同照片请直接点击「拍照 / 相册」入口上传。"
         )
 
     if ext == ".pdf":
@@ -124,7 +125,20 @@ def extract_text_from_bytes(
                 continue
         if decoded is None:
             raise CorruptedDocumentError("文本文件编码无法识别，请另存为 UTF-8 格式或直接复制粘贴正文。")
-        extracted = normalize_text(decoded)
+        if ext in (".html", ".htm"):
+            no_script = re.sub(r"<(script|style)[^>]*>[\s\S]*?</\1>", " ", decoded, flags=re.I)
+            block_breaks = re.sub(r"</?(?:p|div|br|li|tr|h[1-6])[^>]*>", "\n", no_script, flags=re.I)
+            stripped = html.unescape(re.sub(r"<[^>]+>", " ", block_breaks))
+            extracted = normalize_text(stripped)
+        elif ext == ".rtf":
+            # Strip RTF control groups/words while preserving readable text and \par line breaks
+            rtf_text = re.sub(r"\\par[d]?\b", "\n", decoded)
+            rtf_text = re.sub(r"\\'[0-9a-fA-F]{2}", "", rtf_text)
+            rtf_text = re.sub(r"\\[a-zA-Z]+-?\d* ?", "", rtf_text)
+            rtf_text = rtf_text.replace("{", "").replace("}", "")
+            extracted = normalize_text(rtf_text)
+        else:
+            extracted = normalize_text(decoded)
 
     if not extracted:
         raise EmptyContractError("未能从文件中提取到有效合同正文，请检查文件内容或直接粘贴文本。")
