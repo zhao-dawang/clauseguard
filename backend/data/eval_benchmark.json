@@ -1,0 +1,194 @@
+{
+  "risky_cases": [
+    {
+      "case_id": "E01",
+      "category": "rental",
+      "role": "tenant",
+      "clause_text": "房东把客厅阳台改造成隔断单间单独租给我住。",
+      "expected_law_ids": ["ZFLZ-2025-07"],
+      "note": "口语化表达“阳台隔断单间”测 2025 《住房租赁条例》第7条非居住空间禁令"
+    },
+    {
+      "case_id": "E02",
+      "category": "rental",
+      "role": "tenant",
+      "clause_text": "退房时墙面有轻微正常磨损，房东以提灯定损名义找茬扣押金。",
+      "expected_law_ids": ["ZFLZ-2025-10"],
+      "note": "口语“提灯定损/找茬扣押金”测 2025 《住房租赁条例》第10条"
+    },
+    {
+      "case_id": "E03",
+      "category": "rental",
+      "role": "tenant",
+      "clause_text": "逾期三天没交房租，房东直接断水断电换门锁并把行李扔出屋外。",
+      "expected_law_ids": ["ZFLZ-2025-12"],
+      "note": "口语“断水断电换锁赶人”测 2025 《住房租赁条例》第12条"
+    },
+    {
+      "case_id": "E04",
+      "category": "rental",
+      "role": "tenant",
+      "clause_text": "房东留了备用钥匙，不打招呼随时偷开门进来检查卫生或带人看房。",
+      "expected_law_ids": ["ZFLZ-2025-09"],
+      "note": "口语“备用钥匙偷开门”测 2025 《住房租赁条例》第9条"
+    },
+    {
+      "case_id": "E05",
+      "category": "rental",
+      "role": "tenant",
+      "clause_text": "我要提公积金需要办租房备案，中介说不给备案除非每月加收300元手续费。",
+      "expected_law_ids": ["ZFLZ-2025-08"],
+      "note": "口语“提公积金不给备案收费”测 2025 《住房租赁条例》第8条"
+    },
+    {
+      "case_id": "E06",
+      "category": "rental",
+      "role": "tenant",
+      "clause_text": "租期内房东把房子卖了，要求我七天之内必须无条件搬走。",
+      "expected_law_ids": ["MFD-725"],
+      "note": "口语“房子卖了赶人”测《民法典》第725条买卖不破租赁"
+    },
+    {
+      "case_id": "E07",
+      "category": "rental",
+      "role": "tenant",
+      "clause_text": "老旧空调自然老化坏了，水管漏水，合同写所有维修费全由租客自费承担。",
+      "expected_law_ids": ["MFD-712", "MFD-713"],
+      "note": "测《民法典》第712/713条出租人维修义务"
+    },
+    {
+      "case_id": "E08",
+      "category": "rental",
+      "role": "tenant",
+      "clause_text": "找二房东租的房子，但对方拿不出原房东同意转租的书面证明。",
+      "expected_law_ids": ["MFD-716"],
+      "note": "口语“二房东”测《民法典》第716条转租规定"
+    },
+    {
+      "case_id": "E09",
+      "category": "rental",
+      "role": "tenant",
+      "clause_text": "提前退租除了没收押金，还要另赔三个月房租作为天价违约金。",
+      "expected_law_ids": ["MFD-585", "ZFLZ-2025-10"],
+      "note": "测《民法典》第585条过高违约金酌减"
+    },
+    {
+      "case_id": "E10",
+      "category": "employment",
+      "role": "employee",
+      "clause_text": "公司让我签自愿放弃五险一金承诺书，每月多发300元社保补贴。",
+      "expected_law_ids": ["LDJS2-2025-19"],
+      "note": "口语“放弃五险一金换补贴”测 2025 司法解释(二)第19条"
+    },
+    {
+      "case_id": "E11",
+      "category": "employment",
+      "role": "employee",
+      "clause_text": "劳动合同只签一年，但公司规定试用期六个月并且可以单方延长试用期。",
+      "expected_law_ids": ["LDHTF-19"],
+      "note": "测《劳动合同法》第19条试用期法定上限"
+    },
+    {
+      "case_id": "E12",
+      "category": "employment",
+      "role": "employee",
+      "clause_text": "入职前试岗三天无薪，试用期工资只按转正的六折发放。",
+      "expected_law_ids": ["LDHTF-20"],
+      "note": "口语“试岗无薪/打六折”测《劳动合同法》第20条试用期工资80%底线"
+    },
+    {
+      "case_id": "E13",
+      "category": "employment",
+      "role": "employee",
+      "clause_text": "入职时HR让我压身份证和毕业证原件，还收了2000元工服风险押金。",
+      "expected_law_ids": ["LDHTF-09", "LDHTF-84"],
+      "note": "口语“压身份证/收押金”测《劳动合同法》第9/84条"
+    },
+    {
+      "case_id": "E14",
+      "category": "employment",
+      "role": "employee",
+      "clause_text": "干满三个月了公司还没跟我签书面劳动合同，说转正再签。",
+      "expected_law_ids": ["LDHTF-10", "LDHTF-82"],
+      "note": "口语“转正再签不签合同”测《劳动合同法》第10/82条二倍工资"
+    },
+    {
+      "case_id": "E15",
+      "category": "employment",
+      "role": "employee",
+      "clause_text": "员工入职不满一年提前离职辞职的，须向公司赔钱支付违约金两万元。",
+      "expected_law_ids": ["LDHTF-25"],
+      "note": "测《劳动合同法》第25条禁止约定普通劳动者违约金"
+    },
+    {
+      "case_id": "E16",
+      "category": "employment",
+      "role": "employee",
+      "clause_text": "想辞职必须提前90天申请并且等老板批准才能走，不批不准走。",
+      "expected_law_ids": ["LDHTF-37"],
+      "note": "口语“不批不准走/提前90天”测《劳动合同法》第37条30日预告辞职"
+    },
+    {
+      "case_id": "E17",
+      "category": "employment",
+      "role": "employee",
+      "clause_text": "公司实行末位淘汰，考核垫底直接无偿开除不给一分钱补偿。",
+      "expected_law_ids": ["LDHTF-87"],
+      "note": "测《劳动合同法》第87条违法解除二倍赔偿金"
+    },
+    {
+      "case_id": "E18",
+      "category": "non_compete",
+      "role": "employee",
+      "clause_text": "我是普通基层运营根本没接触机密，公司却逼我全员签全行业禁止跳槽的竞业协议。",
+      "expected_law_ids": ["LDJS2-2025-13", "LDHTF-24"],
+      "note": "口语“基层没接触机密全员竞业”测 2025 司法解释(二)第13条"
+    },
+    {
+      "case_id": "E19",
+      "category": "consumer_service",
+      "role": "consumer",
+      "clause_text": "报技能班签了先学后付培训贷，现在机构搬店课程缩水却说预付款概不退费。",
+      "expected_law_ids": ["XBF-TL-2024-22", "XBF-26"],
+      "note": "口语“培训贷/搬店不退”测 2024 《消保法实施条例》第22条"
+    },
+    {
+      "case_id": "E20",
+      "category": "general",
+      "role": "intern",
+      "clause_text": "在校生实习期间在办公场所发生人身受伤和安全事故均由本人自负，甲方概不负责。",
+      "expected_law_ids": ["MFD-506"],
+      "note": "在校实习生角色下须排除劳动法并精准命中《民法典》第506条人身免责无效"
+    }
+  ],
+  "benign_cases": [
+    {
+      "case_id": "B01",
+      "category": "rental",
+      "role": "tenant",
+      "clause_text": "租赁期间水电燃气费按国家民用标准由承租人按实际用量缴纳，退租结清费用后甲方在5个工作日内全额无息退还押金。",
+      "note": "完全合规的正常租房押金与水电结算条款，不应误报"
+    },
+    {
+      "case_id": "B02",
+      "category": "employment",
+      "role": "employee",
+      "clause_text": "本劳动合同期限为一年，试用期为两个月，试用期工资为转正约定工资的百分之九十，且入职首月起依法缴纳五险一金。",
+      "note": "完全符合《劳动合同法》第19/20条的正常试用期条款，不应误报"
+    },
+    {
+      "case_id": "B03",
+      "category": "employment",
+      "role": "employee",
+      "clause_text": "乙方在试用期内提前三日通知甲方、转正后提前三十日以书面形式通知甲方，即可依法解除本劳动合同，双方配合办理工作交接。",
+      "note": "完全符合《劳动合同法》第37条的正常离职条款，不应误报"
+    },
+    {
+      "case_id": "B04",
+      "category": "rental",
+      "role": "tenant",
+      "clause_text": "租赁期间因房屋主体结构及配套家电自然老化损坏的，由甲方负责及时维修；因乙方使用不当造成人为损坏的，由乙方负责修复。",
+      "note": "公平合理的双向维修责任划分条款，不应误报"
+    }
+  ]
+}
