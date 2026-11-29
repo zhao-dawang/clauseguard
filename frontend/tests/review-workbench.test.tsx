@@ -1,0 +1,334 @@
+import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { describe, expect, it, vi } from "vitest";
+import App from "../src/App";
+import { buildMarkdownReport } from "../src/lib/export-report";
+import type { ReviewResult, SampleContract } from "../src/types/api";
+
+const MOCK_REVIEW_A: ReviewResult = {
+  contract_title: "毕业生首次租房合同（高危避坑样例）",
+  effective_category: "rental",
+  effective_role: "tenant",
+  role_notice: null,
+  disclaimer: "本工具提供AI辅助初审参考，免费法律热线12348。",
+  clauses: [
+    {
+      clause_id: "C01",
+      title: "第一条 押金约定",
+      text: "乙方提前退租押金不退，且另赔三个月租金。",
+      start_char: 0,
+      end_char: 20,
+    },
+    {
+      clause_id: "C02",
+      title: "第二条 维修责任",
+      text: "租赁期间所有电器及主体结构维修均由乙方承担。",
+      start_char: 21,
+      end_char: 44,
+    },
+  ],
+  risks: [
+    {
+      clause_id: "C01",
+      risk_level: "high",
+      title: "克扣押金与天价违约金",
+      plain_explanation: "没收押金并另赔三个月租金远超合理损失。",
+      citation_status: "verified",
+      citations: [
+        {
+          law_id: "ZFLZ-2025-10",
+          law_name: "《住房租赁条例》",
+          article: "第十条",
+          effective_date: "2025-09-15",
+          status: "现行有效",
+          source_authority: "国务院令第812号",
+          official_text: "除住房租赁合同约定的情形以外，出租人无正当理由不得扣减押金。",
+          plain_summary: "不能无正当理由克扣押金。",
+          scope_note: "全国适用。",
+          citation_verified: true,
+        },
+      ],
+      citation_notice: null,
+      suggested_revision: "约定正常磨损不扣押金，违约金封顶1个月租金。",
+      negotiation_script: "房东您好，建议把提前退租违约金调整为1个月押金封顶。",
+    },
+    {
+      clause_id: "C02",
+      risk_level: "medium",
+      title: "房屋大修责任转嫁租客",
+      plain_explanation: "主体结构及自然老化维修应由房东负责。",
+      citation_status: "verified",
+      citations: [
+        {
+          law_id: "MFD-712",
+          law_name: "《中华人民共和国民法典》",
+          article: "第七百一十二条",
+          effective_date: "2021-01-01",
+          status: "现行有效",
+          source_authority: "全国人大",
+          official_text: "出租人应当履行租赁物的维修义务，但是当事人另有约定的除外。",
+          plain_summary: "默认由房东负责维修。",
+          scope_note: "全国适用。",
+          citation_verified: true,
+        },
+      ],
+      citation_notice: null,
+      suggested_revision: "人为损坏租客修，自然老化房东修。",
+      negotiation_script: "房东您好，自然老化维修建议明确由您负责。",
+    },
+  ],
+  summary: {
+    overall_level: "high",
+    headline: "发现 1 处高危陷阱，签约前强烈建议谈判修改",
+    high_count: 1,
+    medium_count: 1,
+    safe_count: 0,
+    verified_citation_count: 2,
+  },
+  stats: {
+    duration_ms: 42,
+    clause_count: 2,
+    retrieved_laws_count: 2,
+    hallucinations_blocked: 0,
+    analysis_source: "offline_demo",
+    retrieval_engine: "BM25 + Local Semantic Vector (RRF)",
+    model_used: "offline-preset",
+  },
+};
+
+const MOCK_SAMPLES: SampleContract[] = [
+  {
+    sample_id: "rental_trap",
+    title: MOCK_REVIEW_A.contract_title,
+    badge: "租房高危",
+    category: "rental",
+    role: "tenant",
+    description: "租房高危样例",
+    text: "第一条 押金约定\n乙方提前退租押金不退，且另赔三个月租金。\n第二条 维修责任\n租赁期间所有电器及主体结构维修均由乙方承担。",
+    preset_review: MOCK_REVIEW_A,
+  },
+];
+
+describe("ClauseGuard ReviewWorkbench", () => {
+  it("builds a clean Markdown report containing official verified statutes and 12348 notice", () => {
+    const md = buildMarkdownReport(MOCK_REVIEW_A.contract_title, MOCK_REVIEW_A);
+    expect(md).toContain("毕业生首次租房合同");
+    expect(md).toContain("《住房租赁条例》第十条");
+    expect(md).toContain("12348");
+    expect(md).toContain("房东您好");
+  });
+
+  it("renders preloaded sample immediately and syncs right inspector when clicking another clause", async () => {
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (url: string) => {
+        if (url.includes("/api/health")) {
+          return new Response(
+            JSON.stringify({
+              status: "ok",
+              mode: "demo_only",
+              laws_count: 40,
+              retrieval_engine: "BM25 + Local Semantic Vector (RRF)",
+            }),
+            { status: 200 },
+          );
+        }
+        if (url.includes("/api/samples")) {
+          return new Response(
+            JSON.stringify({
+              contracts: MOCK_SAMPLES,
+              diff_sample: {
+                title: "对比样例",
+                category: "employment",
+                role: "employee",
+                old_text: "第一条 试用期\n1个月",
+                new_text: "第一条 试用期\n6个月",
+              },
+            }),
+            { status: 200 },
+          );
+        }
+        return new Response("{}", { status: 200 });
+      }),
+    );
+
+    render(<App />);
+
+    // Preloaded first risky clause is shown immediately
+    await waitFor(() => {
+      expect(screen.getByText("克扣押金与天价违约金")).toBeInTheDocument();
+    });
+    expect(screen.getByText(/《住房租赁条例》/)).toBeInTheDocument();
+
+    // Clicking C02 in the paper switches right inspector to C02
+    fireEvent.click(screen.getByText("第二条 维修责任"));
+    await waitFor(() => {
+      expect(screen.getByText("房屋大修责任转嫁租客")).toBeInTheDocument();
+    });
+    expect(screen.getByText(/第七百一十二条/)).toBeInTheDocument();
+  });
+
+  it("shows top error banner with 1-click fallback to offline demo on online API failure", async () => {
+    let streamCalls = 0;
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (url: string) => {
+        if (url.includes("/api/health")) {
+          return new Response(
+            JSON.stringify({
+              status: "ok",
+              mode: "online_ready",
+              laws_count: 40,
+              retrieval_engine: "BM25 + Local Semantic Vector (RRF)",
+              model: "deepseek-chat",
+            }),
+            { status: 200 },
+          );
+        }
+        if (url.includes("/api/samples")) {
+          return new Response(
+            JSON.stringify({
+              contracts: MOCK_SAMPLES,
+              diff_sample: {
+                title: "对比样例",
+                category: "employment",
+                role: "employee",
+                old_text: "第一条\n旧",
+                new_text: "第一条\n新",
+              },
+            }),
+            { status: 200 },
+          );
+        }
+        if (url.includes("/api/review/stream")) {
+          streamCalls += 1;
+          if (streamCalls === 1) {
+            return new Response(
+              JSON.stringify({ detail: "在线大模型余额不足，请切离线演示模式。" }),
+              { status: 429 },
+            );
+          }
+          const sse =
+            `event: stage\ndata: ${JSON.stringify({ stage: "parsing", message: "解析中" })}\n\n` +
+            `event: result\ndata: ${JSON.stringify(MOCK_REVIEW_A)}\n\n`;
+          return new Response(sse, {
+            status: 200,
+            headers: { "Content-Type": "text/event-stream" },
+          });
+        }
+        return new Response("{}", { status: 200 });
+      }),
+    );
+
+    render(<App />);
+    await waitFor(() => {
+      expect(screen.getByText("克扣押金与天价违约金")).toBeInTheDocument();
+    });
+
+    // Open import modal and submit custom text to trigger online stream error
+    fireEvent.click(screen.getByRole("button", { name: /导入合同/ }));
+    const textarea = screen.getByPlaceholderText(/粘贴合同全文/);
+    fireEvent.change(textarea, {
+      target: { value: "第一条 押金\n乙方提前退租押金不退。" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: /开始审阅/ }));
+
+    await waitFor(() => {
+      expect(screen.getByText(/余额不足/)).toBeInTheDocument();
+    });
+
+    // Click 1-click fallback to offline demo
+    fireEvent.click(screen.getByRole("button", { name: /一键切离线演示/ }));
+    await waitFor(() => {
+      expect(screen.queryByText(/余额不足/)).not.toBeInTheDocument();
+      expect(streamCalls).toBe(2);
+    });
+  });
+
+  it("aborts stale in-flight stream when user switches sample so old result never overwrites", async () => {
+    let capturedSignal: AbortSignal | undefined;
+    const secondSample: SampleContract = {
+      ...MOCK_SAMPLES[0],
+      sample_id: "employment_offer_trap",
+      title: "应届生首份正式劳动合同",
+      badge: "入职高危",
+      preset_review: {
+        ...MOCK_REVIEW_A,
+        contract_title: "应届生首份正式劳动合同",
+        risks: [
+          {
+            ...MOCK_REVIEW_A.risks[0],
+            title: "试用期严重超法定上限",
+          },
+        ],
+      },
+    };
+
+    vi.stubGlobal(
+      "fetch",
+      vi.fn((url: string, init?: RequestInit) => {
+        if (url.includes("/api/health")) {
+          return Promise.resolve(
+            new Response(
+              JSON.stringify({
+                status: "ok",
+                mode: "demo_only",
+                laws_count: 40,
+                retrieval_engine: "BM25 + Local Semantic Vector (RRF)",
+              }),
+              { status: 200 },
+            ),
+          );
+        }
+        if (url.includes("/api/samples")) {
+          return Promise.resolve(
+            new Response(
+              JSON.stringify({
+                contracts: [MOCK_SAMPLES[0], secondSample],
+                diff_sample: {
+                  title: "对比",
+                  category: "employment",
+                  role: "employee",
+                  old_text: "旧",
+                  new_text: "新",
+                },
+              }),
+              { status: 200 },
+            ),
+          );
+        }
+        if (url.includes("/api/review/stream")) {
+          capturedSignal = init?.signal ?? undefined;
+          // Never resolves until aborted
+          return new Promise<Response>(() => {});
+        }
+        return Promise.resolve(new Response("{}", { status: 200 }));
+      }),
+    );
+
+    render(<App />);
+    await waitFor(() => {
+      expect(screen.getByText("克扣押金与天价违约金")).toBeInTheDocument();
+    });
+
+    // Start slow custom review
+    fireEvent.click(screen.getByRole("button", { name: /导入合同/ }));
+    fireEvent.change(screen.getByPlaceholderText(/粘贴合同全文/), {
+      target: { value: "第一条 押金\n押金不退" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: /开始审阅/ }));
+
+    await waitFor(() => {
+      expect(capturedSignal).toBeDefined();
+      expect(capturedSignal?.aborted).toBe(false);
+    });
+
+    // Switch sample mid-flight -> must abort stale request immediately
+    fireEvent.change(screen.getByLabelText("选择示范合同"), {
+      target: { value: "employment_offer_trap" },
+    });
+    expect(capturedSignal?.aborted).toBe(true);
+    await waitFor(() => {
+      expect(screen.getByText("试用期严重超法定上限")).toBeInTheDocument();
+    });
+  });
+});

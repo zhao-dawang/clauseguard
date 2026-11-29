@@ -1,0 +1,72 @@
+@import "tailwindcss";
+
+:root {
+  --paper-canvas: #f6f3ec;
+  --paper-sheet: #ffffff;
+  --paper-subtle: #fbf9f5;
+  --paper-border: #e6e0d3;
+  --paper-border-strong: #d5cdbc;
+  --ink-primary: #1c1917;
+  --ink-secondary: #57534e;
+  --ink-muted: #78716c;
+  --emerald-rail: #163a2e;
+  --emerald-rail-hover: #1f4d3d;
+  --emerald-soft: #ecfdf5;
+  --risk-high: #b91c1c;
+  --risk-high-bg: #fef2f2;
+  --risk-med: #b45309;
+  --risk-med-bg: #fffbeb;
+  --risk-safe: #15803d;
+  --risk-safe-bg: #f0fdf4;
+  --font-sans: "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", "Segoe UI",
+    system-ui, -apple-system, sans-serif;
+  --font-serif: "Noto Serif SC", "Songti SC", "STSong", "SimSun", Georgia, serif;
+  --font-mono: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+}
+
+html,
+body {
+  margin: 0;
+  padding: 0;
+  background-color: var(--paper-canvas);
+  color: var(--ink-primary);
+  font-family: var(--font-sans);
+  overflow-x: clip;
+  -webkit-font-smoothing: antialiased;
+}
+
+.font-editorial {
+  font-family: var(--font-serif);
+}
+
+.editorial-sheet {
+  background: var(--paper-sheet);
+  border: 1px solid var(--paper-border);
+  box-shadow:
+    0 1px 2px rgba(28, 25, 23, 0.04),
+    0 14px 36px -22px rgba(22, 58, 46, 0.14);
+}
+
+.editorial-drawer {
+  background: var(--paper-subtle);
+  border-color: var(--paper-border);
+}
+
+/* Custom subtle scrollbars for editorial workspace */
+::-webkit-scrollbar {
+  width: 6px;
+  height: 6px;
+}
+
+::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+::-webkit-scrollbar-thumb {
+  background: rgba(120, 113, 108, 0.25);
+  border-radius: 999px;
+}
+
+::-webkit-scrollbar-thumb:hover {
+  background: rgba(120, 113, 108, 0.45);
+}
