@@ -1,4 +1,7 @@
 import { useEffect, useState } from "react";
+import { DiffView } from "./components/DiffView";
+import { EvalView } from "./components/EvalView";
+import { LawsView } from "./components/LawsView";
 import { NavRail } from "./components/NavRail";
 import { ReviewWorkbench } from "./components/ReviewWorkbench";
 import { fetchHealth, fetchSamples } from "./lib/api";
@@ -8,7 +11,7 @@ export default function App() {
   const [activeTab, setActiveTab] = useState<NavTab>("review");
   const [health, setHealth] = useState<HealthInfo | null>(null);
   const [samples, setSamples] = useState<SampleContract[]>([]);
-  const [, setDiffSample] = useState<DiffSample | null>(null);
+  const [diffSample, setDiffSample] = useState<DiffSample | null>(null);
   const [demoMode, setDemoMode] = useState<boolean>(true);
   const [bootError, setBootError] = useState<string | null>(null);
 
@@ -32,7 +35,10 @@ export default function App() {
   }, []);
 
   return (
-    <div className="min-h-screen flex flex-col md:flex-row" style={{ backgroundColor: "var(--paper-canvas)" }}>
+    <div
+      className="min-h-screen flex flex-col md:flex-row"
+      style={{ backgroundColor: "var(--paper-canvas)" }}
+    >
       <NavRail
         activeTab={activeTab}
         onSelect={setActiveTab}
@@ -42,7 +48,9 @@ export default function App() {
       {bootError ? (
         <div className="flex-1 flex items-center justify-center p-6">
           <div className="editorial-sheet rounded-2xl p-6 max-w-md text-center space-y-2">
-            <h2 className="font-editorial text-lg font-bold text-[#B91C1C]">暂未连接到后端服务</h2>
+            <h2 className="font-editorial text-lg font-bold text-[#B91C1C]">
+              暂未连接到后端服务
+            </h2>
             <p className="text-xs text-[#57534E] leading-relaxed">{bootError}</p>
           </div>
         </div>
@@ -53,10 +61,12 @@ export default function App() {
           demoMode={demoMode}
           onToggleDemoMode={setDemoMode}
         />
+      ) : activeTab === "diff" ? (
+        <DiffView diffSample={diffSample} demoMode={demoMode} />
+      ) : activeTab === "laws" ? (
+        <LawsView />
       ) : (
-        <div className="flex-1 p-6 text-sm text-[#57534E]">
-          正在构建二级视图（版本对比 / 官方法规库 / 评测实验台）...
-        </div>
+        <EvalView />
       )}
     </div>
   );
