@@ -1,3 +1,4 @@
+import { exportAnnotatedDocx } from "./api";
 import type { ReviewResult } from "../types/api";
 
 export function buildMarkdownReport(contractTitle: string, result: ReviewResult): string {
@@ -9,6 +10,14 @@ export function buildMarkdownReport(contractTitle: string, result: ReviewResult)
     `- **检索引擎**：${result.stats.retrieval_engine}`,
     "",
   ];
+
+  if (result.key_facts && result.key_facts.length > 0) {
+    lines.push("## 核心要素速览", "");
+    for (const fact of result.key_facts) {
+      lines.push(`- **${fact.label}**：${fact.value}`);
+    }
+    lines.push("");
+  }
 
   if (result.role_notice) {
     lines.push(`> ${result.role_notice}`, "");
@@ -39,7 +48,11 @@ export function buildMarkdownReport(contractTitle: string, result: ReviewResult)
         lines.push(`> ${risk.citation_notice}`, "");
       }
       lines.push(`**修改建议**：${risk.suggested_revision}`, "");
-      lines.push(`**可直接发给对方的谈判话术**：`, `> ${risk.negotiation_script}`, "", "---", "");
+      lines.push(`**可直接发给对方的谈判话术**：`, `> ${risk.negotiation_script}`, "");
+      if (risk.fallback_strategy?.trim()) {
+        lines.push(`**底线折中方案**：${risk.fallback_strategy.trim()}`, "");
+      }
+      lines.push("---", "");
     }
   }
 
@@ -47,16 +60,26 @@ export function buildMarkdownReport(contractTitle: string, result: ReviewResult)
   return lines.join("\n");
 }
 
-export function downloadMarkdownReport(contractTitle: string, result: ReviewResult): void {
-  const md = buildMarkdownReport(contractTitle, result);
-  const blob = new Blob([md], { type: "text/markdown;charset=utf-8" });
+function triggerBlobDownload(blob: Blob, filename: string): void {
   const url = URL.createObjectURL(blob);
   const a = document.createElement("a");
-  const safeName = contractTitle.replace(/[\\/:*?"<>|]/g, "_").slice(0, 40) || "合同审阅报告";
   a.href = url;
-  a.download = `${safeName}_明签避坑报告.md`;
+  a.download = filename;
   document.body.appendChild(a);
   a.click();
   document.body.removeChild(a);
   URL.revokeObjectURL(url);
+}
+
+export function downloadMarkdownReport(contractTitle: string, result: ReviewResult): void {
+  const md = buildMarkdownReport(contractTitle, result);
+  const blob = new Blob([md], { type: "text/markdown;charset=utf-8" });
+  const safeName = contractTitle.replace(/[\\/:*?"<>|]/g, "_").slice(0, 40) || "合同审阅报告";
+  triggerBlobDownload(blob, `${safeName}_明签避坑报告.md`);
+}
+
+export async function downloadDocxReport(contractTitle: string, result: ReviewResult): Promise<void> {
+  const blob = await exportAnnotatedDocx(result);
+  const safeName = contractTitle.replace(/[\\/:*?"<>|]/g, "_").slice(0, 40) || "合同审阅报告";
+  triggerBlobDownload(blob, `${safeName}_明签批注版.docx`);
 }

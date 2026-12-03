@@ -1,7 +1,7 @@
-import { AlertCircle, Download, Loader2, Upload } from "lucide-react";
+import { AlertCircle, Download, FileText, Loader2, Upload } from "lucide-react";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { streamReview } from "../lib/api";
-import { downloadMarkdownReport } from "../lib/export-report";
+import { downloadDocxReport, downloadMarkdownReport } from "../lib/export-report";
 import type {
   ContractCategory,
   ReviewResult,
@@ -59,6 +59,7 @@ export function ReviewWorkbench({
   const [mobilePane, setMobilePane] = useState<"paper" | "inspector">("paper");
 
   const [loading, setLoading] = useState(false);
+  const [exportingWord, setExportingWord] = useState(false);
   const [stageMessage, setStageMessage] = useState<string>("");
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const [lastSubmission, setLastSubmission] = useState<PendingSubmission | null>(null);
@@ -189,6 +190,19 @@ export function ReviewWorkbench({
     }
   };
 
+  const handleExportWord = async () => {
+    if (!result || exportingWord) return;
+    setExportingWord(true);
+    setErrorMsg(null);
+    try {
+      await downloadDocxReport(result.contract_title, result);
+    } catch (err) {
+      setErrorMsg(err instanceof Error ? err.message : "导出 Word 批注文档失败，请稍后重试。");
+    } finally {
+      setExportingWord(false);
+    }
+  };
+
   const handleSelectClause = (clauseId: string) => {
     setSelectedClauseId(clauseId);
     if (window.innerWidth < 1024 && risksByClause[clauseId]) {
@@ -198,7 +212,7 @@ export function ReviewWorkbench({
 
   return (
     <main className="flex-1 w-full max-w-6xl mx-auto px-4 sm:px-8 py-6 sm:py-8 space-y-5">
-      {/* Clean Editorial Sample Switch Strip (Replaces Clunky Native Dropdown) */}
+      {/* Clean Editorial Sample Switch & Export Strip */}
       <div className="flex flex-wrap items-center justify-between gap-3 pb-3.5 border-b border-[#E5DFD2]">
         <div className="flex flex-wrap items-center gap-x-5 gap-y-2 text-xs">
           <span className="text-[#8C857B]">示范合同：</span>
@@ -226,7 +240,7 @@ export function ReviewWorkbench({
           )}
         </div>
 
-        <div className="flex items-center gap-3 text-xs">
+        <div className="flex flex-wrap items-center gap-4 text-xs">
           <button
             type="button"
             onClick={onOpenImport}
@@ -236,14 +250,29 @@ export function ReviewWorkbench({
             更换文档 / 拍照
           </button>
           {result && (
-            <button
-              type="button"
-              onClick={() => downloadMarkdownReport(result.contract_title, result)}
-              className="text-[#57534E] hover:text-[#1C1917] inline-flex items-center gap-1 cursor-pointer"
-            >
-              <Download className="w-3.5 h-3.5" />
-              导出报告
-            </button>
+            <>
+              <button
+                type="button"
+                disabled={exportingWord}
+                onClick={() => void handleExportWord()}
+                className="text-[#1C1917] hover:text-[#163A2E] disabled:opacity-50 inline-flex items-center gap-1 cursor-pointer"
+              >
+                {exportingWord ? (
+                  <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                ) : (
+                  <FileText className="w-3.5 h-3.5" />
+                )}
+                导出 Word
+              </button>
+              <button
+                type="button"
+                onClick={() => downloadMarkdownReport(result.contract_title, result)}
+                className="text-[#8C857B] hover:text-[#1C1917] inline-flex items-center gap-1 cursor-pointer"
+              >
+                <Download className="w-3.5 h-3.5" />
+                Markdown
+              </button>
+            </>
           )}
         </div>
       </div>
@@ -258,13 +287,15 @@ export function ReviewWorkbench({
             <AlertCircle className="w-4 h-4 shrink-0" />
             <span>{errorMsg}</span>
           </div>
-          <button
-            type="button"
-            onClick={handleOneClickDemoFallback}
-            className="px-3.5 py-1.5 rounded-full bg-[#991B1B] text-white font-semibold hover:bg-[#7F1D1D] cursor-pointer"
-          >
-            一键切离线演示
-          </button>
+          {lastSubmission && (
+            <button
+              type="button"
+              onClick={handleOneClickDemoFallback}
+              className="px-3.5 py-1.5 rounded-full bg-[#991B1B] text-white font-semibold hover:bg-[#7F1D1D] cursor-pointer"
+            >
+              一键切离线演示
+            </button>
+          )}
         </div>
       )}
 
@@ -294,7 +325,7 @@ export function ReviewWorkbench({
               onClick={() => setMobilePane("inspector")}
               className={`py-1.5 rounded-full font-medium transition ${
                 mobilePane === "inspector"
-                  ? "bg-white text-[#B91C1C] shadow-2xs"
+                  ? "bg-white text-[#163A2E] shadow-2xs"
                   : "text-[#78716C]"
               }`}
             >
@@ -319,6 +350,7 @@ export function ReviewWorkbench({
             <ContractPaper
               title={result.contract_title}
               clauses={result.clauses}
+              keyFacts={result.key_facts ?? []}
               risksByClause={risksByClause}
               selectedClauseId={selectedClauseId}
               onlyRisky={onlyRisky}

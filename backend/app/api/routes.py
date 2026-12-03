@@ -1,8 +1,11 @@
 from __future__ import annotations
 
 import asyncio
+import io
 import json
+import re
 from collections.abc import AsyncGenerator
+from urllib.parse import quote
 
 from fastapi import APIRouter, HTTPException, Query, Request
 from fastapi.responses import StreamingResponse
@@ -11,6 +14,7 @@ from python_multipart.multipart import MultipartParser, parse_options_header
 from app.eval.runner import run_local_eval
 from app.llm.client import LLMServiceError
 from app.llm.demo_fallback import load_samples
+from app.rag.exporter import build_annotated_docx
 from app.rag.parser import (
     DocumentParseError,
     extract_text_from_bytes,
@@ -21,6 +25,7 @@ from app.schemas import (
     DiffRequest,
     DiffResult,
     EvalRunResult,
+    ExportDocxRequest,
     FollowUpRequest,
     FollowUpResponse,
     ParseImagesRequest,
@@ -359,3 +364,22 @@ async def followup(request: Request, body: FollowUpRequest) -> FollowUpResponse:
 @router.post("/eval/run", response_model=EvalRunResult)
 async def run_eval(request: Request) -> EvalRunResult:
     return run_local_eval(request.app.state.corpus, request.app.state.retriever)
+
+
+@router.post("/export/docx")
+async def export_docx(body: ExportDocxRequest) -> StreamingResponse:
+    result = body.result
+    if len(result.clauses) > 200 or len(result.risks) > 200:
+        raise HTTPException(status_code=422, detail="导出条款数量超出单次处理上限。")
+    docx_bytes = await asyncio.to_thread(build_annotated_docx, result)
+    safe_stem = re.sub(r'[\\/:*?"<>|\r\n]+', "_", result.contract_title).strip("_")[:40] or "合同审阅报告"
+    filename = f"{safe_stem}_明签批注版.docx"
+    encoded_name = quote(filename)
+    return StreamingResponse(
+        io.BytesIO(docx_bytes),
+        media_type="application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+        headers={
+            "Content-Disposition": f"attachment; filename=\"clauseguard_review.docx\"; filename*=UTF-8''{encoded_name}",
+            "Cache-Control": "no-store",
+        },
+    )

@@ -47,6 +47,11 @@ export interface HydratedCitation {
   citation_verified: boolean;
 }
 
+export interface KeyFactItem {
+  label: string;
+  value: string;
+}
+
 export interface RiskItem {
   clause_id: string;
   risk_level: RiskLevel;
@@ -57,6 +62,7 @@ export interface RiskItem {
   citation_notice: string | null;
   suggested_revision: string;
   negotiation_script: string;
+  fallback_strategy?: string;
 }
 
 export interface ReviewSummary {
@@ -86,6 +92,7 @@ export interface ReviewResult {
   effective_role: UserRole;
   role_notice: string | null;
   disclaimer: string;
+  key_facts?: KeyFactItem[];
   clauses: ClauseItem[];
   risks: RiskItem[];
   summary: ReviewSummary;

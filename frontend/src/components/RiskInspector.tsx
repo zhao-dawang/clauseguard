@@ -1,13 +1,11 @@
 import {
   Check,
-  CheckCircle2,
   ChevronDown,
+  ChevronLeft,
+  ChevronRight,
   ChevronUp,
   Copy,
-  MessageSquare,
-  Scale,
   Send,
-  ShieldCheck,
 } from "lucide-react";
 import { useEffect, useState } from "react";
 import { askFollowUp } from "../lib/api";
@@ -20,13 +18,15 @@ interface RiskInspectorProps {
   demoMode: boolean;
 }
 
+type InspectorTab = "summary" | "laws" | "negotiate";
+
 export function RiskInspector({
   result,
   selectedClauseId,
   onSelectClause,
   demoMode,
 }: RiskInspectorProps) {
-  const [expandedLaws, setExpandedLaws] = useState<Record<string, boolean>>({});
+  const [activeTab, setActiveTab] = useState<InspectorTab>("summary");
   const [copiedId, setCopiedId] = useState<string | null>(null);
   const [followUpOpen, setFollowUpOpen] = useState(false);
   const [question, setQuestion] = useState("");
@@ -34,19 +34,31 @@ export function RiskInspector({
   const [followUpAnswer, setFollowUpAnswer] = useState<FollowUpResponse | null>(null);
   const [followUpError, setFollowUpError] = useState<string | null>(null);
 
-  // Clear contract-specific follow-up Q&A and expanded statute state whenever contract switches
+  // Reset contract-specific Q&A and active tab whenever contract switches
   useEffect(() => {
-    setExpandedLaws({});
+    setActiveTab("summary");
     setFollowUpOpen(false);
     setQuestion("");
     setFollowUpAnswer(null);
     setFollowUpError(null);
   }, [result]);
 
-  const selectedRisk: RiskItem | undefined = result.risks.find(
-    (r) => r.clause_id === selectedClauseId,
-  );
+  // Default back to concise summary view when jumping to another clause
+  useEffect(() => {
+    setActiveTab("summary");
+  }, [selectedClauseId]);
+
+  const selectedRiskIndex = result.risks.findIndex((r) => r.clause_id === selectedClauseId);
+  const selectedRisk: RiskItem | undefined =
+    selectedRiskIndex >= 0 ? result.risks[selectedRiskIndex] : undefined;
   const selectedClause = result.clauses.find((c) => c.clause_id === selectedClauseId);
+
+  const handleStepRisk = (delta: number) => {
+    if (result.risks.length === 0) return;
+    const base = selectedRiskIndex >= 0 ? selectedRiskIndex : 0;
+    const nextIdx = (base + delta + result.risks.length) % result.risks.length;
+    onSelectClause(result.risks[nextIdx].clause_id);
+  };
 
   const handleCopy = async (id: string, text: string) => {
     try {
@@ -79,61 +91,79 @@ export function RiskInspector({
     }
   };
 
-  const toggleLaw = (key: string) => {
-    setExpandedLaws((prev) => ({ ...prev, [key]: !prev[key] }));
-  };
-
   return (
     <aside
       aria-label="风险批注与官方依据抽屉"
-      className="editorial-drawer rounded-2xl border p-4 sm:p-5 flex flex-col gap-4"
+      className="editorial-drawer rounded-2xl border border-[#E6E0D3] p-5 sm:p-6 flex flex-col gap-5"
     >
-      {/* Compact Overview Strip */}
-      <div className="space-y-2.5 pb-3.5 border-b border-[#E6E0D3]">
-        <div className="flex flex-wrap items-center justify-between gap-2">
-          <div className="flex items-center gap-2 text-xs">
-            <span className="inline-flex items-center gap-1 rounded-md px-2 py-0.5 font-semibold bg-[#FEF2F2] text-[#B91C1C]">
-              高危 {result.summary.high_count}
-            </span>
-            <span className="inline-flex items-center gap-1 rounded-md px-2 py-0.5 font-semibold bg-[#FFFBEB] text-[#B45309]">
-              注意 {result.summary.medium_count}
-            </span>
-            <span className="inline-flex items-center gap-1 rounded-md px-2 py-0.5 font-medium bg-[#F0FDF4] text-[#15803D]">
-              正常 {result.summary.safe_count}
-            </span>
+      {/* Calm Overview Header + Compact Numbered Stepper */}
+      <div className="space-y-2.5 pb-4 border-b border-[#EAE4D8]">
+        <div className="flex items-center justify-between gap-2 text-xs">
+          <div className="flex items-center gap-2.5">
+            {result.summary.high_count > 0 && (
+              <span className="inline-flex items-center gap-1.5 font-medium text-[#B91C1C]">
+                <span className="w-1.5 h-1.5 rounded-full bg-[#B91C1C]" />
+                高危 {result.summary.high_count}
+              </span>
+            )}
+            {result.summary.medium_count > 0 && (
+              <span className="inline-flex items-center gap-1.5 font-medium text-[#B45309]">
+                <span className="w-1.5 h-1.5 rounded-full bg-[#B45309]" />
+                留意 {result.summary.medium_count}
+              </span>
+            )}
+            {result.summary.high_count === 0 && result.summary.medium_count === 0 && (
+              <span className="font-medium text-[#163A2E]">未检出明显风险</span>
+            )}
           </div>
 
-          <span className="inline-flex items-center gap-1 text-[11px] font-medium px-2 py-0.5 rounded-full bg-[#ECFDF5] text-[#163A2E] border border-[#A7F3D0]">
-            <ShieldCheck className="w-3.5 h-3.5" />
-            法条 100% 官方核验
-          </span>
+          {result.risks.length > 1 && (
+            <div className="inline-flex items-center gap-1 text-[#78716C]">
+              <button
+                type="button"
+                aria-label="上一条风险"
+                onClick={() => handleStepRisk(-1)}
+                className="p-1 rounded hover:bg-[#EFEAE0] text-[#57534E] cursor-pointer"
+              >
+                <ChevronLeft className="w-3.5 h-3.5" />
+              </button>
+              <span className="tabular-nums text-[11px] min-w-[34px] text-center">
+                {selectedRiskIndex >= 0 ? selectedRiskIndex + 1 : 0} / {result.risks.length}
+              </span>
+              <button
+                type="button"
+                aria-label="下一条风险"
+                onClick={() => handleStepRisk(1)}
+                className="p-1 rounded hover:bg-[#EFEAE0] text-[#57534E] cursor-pointer"
+              >
+                <ChevronRight className="w-3.5 h-3.5" />
+              </button>
+            </div>
+          )}
         </div>
 
-        <p className="text-xs font-medium text-[#292524] leading-relaxed">
+        <p className="text-[13px] text-[#57534E] leading-relaxed">
           {result.summary.headline}
         </p>
 
-        {/* Quick Risk Jump Pills */}
-        {result.risks.length > 0 && (
-          <div className="flex flex-wrap gap-1.5 pt-1">
+        {/* Quiet Single-Row Numeric Risk Index */}
+        {result.risks.length > 1 && (
+          <div className="flex flex-wrap items-center gap-1.5 pt-0.5">
             {result.risks.map((risk, idx) => {
               const active = risk.clause_id === selectedClauseId;
-              const isHigh = risk.risk_level === "high";
               return (
                 <button
                   key={risk.clause_id}
                   type="button"
+                  title={risk.title}
                   onClick={() => onSelectClause(risk.clause_id)}
-                  className={`px-2.5 py-1 rounded-full text-[11px] font-medium border transition cursor-pointer ${
+                  className={`w-7 h-7 rounded-full text-[11px] tabular-nums transition cursor-pointer ${
                     active
-                      ? isHigh
-                        ? "bg-[#B91C1C] text-white border-[#B91C1C]"
-                        : "bg-[#B45309] text-white border-[#B45309]"
-                      : "bg-white text-[#44403C] border-[#E6E0D3] hover:border-[#163A2E]/40"
+                      ? "bg-[#163A2E] text-white font-medium"
+                      : "border border-[#E2DACB] bg-white/70 text-[#57534E] hover:border-[#163A2E]/50"
                   }`}
                 >
-                  {String(idx + 1).padStart(2, "0")} · {risk.title.slice(0, 12)}
-                  {risk.title.length > 12 ? "…" : ""}
+                  {String(idx + 1).padStart(2, "0")}
                 </button>
               );
             })}
@@ -141,169 +171,213 @@ export function RiskInspector({
         )}
       </div>
 
-      {/* Selected Clause Detail */}
+      {/* Selected Clause Detail — 3-Tab Progressive Disclosure */}
       {selectedRisk ? (
         <div className="space-y-4">
-          <div className="flex items-start justify-between gap-2">
-            <div>
-              {selectedClause && (
-                <div className="text-[11px] text-[#78716C] mb-0.5">
-                  {selectedClause.title}
-                </div>
-              )}
-              <h3 className="font-editorial text-base font-bold text-[#1C1917]">
-                {selectedRisk.title}
-              </h3>
-            </div>
-            <span
-              className={`shrink-0 px-2 py-0.5 rounded-md text-xs font-semibold ${
-                selectedRisk.risk_level === "high"
-                  ? "bg-[#FEE2E2] text-[#991B1B]"
-                  : "bg-[#FEF3C7] text-[#92400E]"
+          <div>
+            {selectedClause && (
+              <div className="text-[11px] text-[#8C857B] mb-1">
+                {selectedClause.title}
+                <span
+                  className={`ml-2 font-medium ${
+                    selectedRisk.risk_level === "high" ? "text-[#B91C1C]" : "text-[#B45309]"
+                  }`}
+                >
+                  · {selectedRisk.risk_level === "high" ? "高危陷阱" : "需要留意"}
+                </span>
+              </div>
+            )}
+            <h3 className="font-editorial text-[17px] font-bold text-[#1C1917] leading-snug">
+              {selectedRisk.title}
+            </h3>
+          </div>
+
+          {/* Minimal Hairline Segment Tabs */}
+          <div role="tablist" className="flex items-center gap-6 border-b border-[#EAE4D8] text-xs">
+            <button
+              type="button"
+              role="tab"
+              aria-selected={activeTab === "summary"}
+              onClick={() => setActiveTab("summary")}
+              className={`pb-2 transition cursor-pointer ${
+                activeTab === "summary"
+                  ? "text-[#163A2E] font-semibold border-b-2 border-[#163A2E] -mb-px"
+                  : "text-[#8C857B] hover:text-[#1C1917]"
               }`}
             >
-              {selectedRisk.risk_level === "high" ? "高危陷阱" : "需要留意"}
-            </span>
+              核心解读
+            </button>
+            <button
+              type="button"
+              role="tab"
+              aria-selected={activeTab === "laws"}
+              onClick={() => setActiveTab("laws")}
+              className={`pb-2 transition cursor-pointer ${
+                activeTab === "laws"
+                  ? "text-[#163A2E] font-semibold border-b-2 border-[#163A2E] -mb-px"
+                  : "text-[#8C857B] hover:text-[#1C1917]"
+              }`}
+            >
+              官方依据 ({selectedRisk.citations.length})
+            </button>
+            <button
+              type="button"
+              role="tab"
+              aria-selected={activeTab === "negotiate"}
+              onClick={() => setActiveTab("negotiate")}
+              className={`pb-2 transition cursor-pointer ${
+                activeTab === "negotiate"
+                  ? "text-[#163A2E] font-semibold border-b-2 border-[#163A2E] -mb-px"
+                  : "text-[#8C857B] hover:text-[#1C1917]"
+              }`}
+            >
+              怎么谈
+            </button>
           </div>
 
-          {/* Plain Language Explanation */}
-          <div className="rounded-xl bg-white border border-[#E6E0D3] p-3.5">
-            <div className="text-xs font-semibold text-[#163A2E] mb-1.5">
-              为什么是坑（大白话解读）
-            </div>
-            <p className="text-[13.5px] leading-relaxed text-[#292524]">
-              {selectedRisk.plain_explanation}
-            </p>
-          </div>
+          {/* Tab 1: Concise Summary (Default — Low Text Density) */}
+          {activeTab === "summary" && (
+            <div className="space-y-4">
+              <p className="text-[13.5px] leading-[1.85] text-[#292524]">
+                {selectedRisk.plain_explanation}
+              </p>
 
-          {/* Verified Statutory Citations */}
-          <div className="space-y-2.5">
-            <div className="flex items-center justify-between text-xs font-semibold text-[#163A2E]">
-              <span className="flex items-center gap-1.5">
-                <Scale className="w-3.5 h-3.5" />
-                现行官方成文法依据（系统硬校验回填）
-              </span>
-            </div>
+              <div className="pt-3.5 border-t border-[#EFEAE0]">
+                <div className="text-[11px] font-medium text-[#8C857B] mb-1">建议改法</div>
+                <p className="text-[13px] leading-[1.75] text-[#3B3632]">
+                  {selectedRisk.suggested_revision}
+                </p>
+              </div>
 
-            {selectedRisk.citations.length > 0 ? (
-              selectedRisk.citations.map((cit) => {
-                const key = `${selectedRisk.clause_id}-${cit.law_id}`;
-                const expanded = Boolean(expandedLaws[key]);
-                return (
+              <div className="pt-3.5 border-t border-[#EFEAE0] flex items-center justify-between gap-2 text-xs">
+                {selectedRisk.citations.length > 0 ? (
+                  <>
+                    <span className="text-[#163A2E] font-medium truncate">
+                      依据：
+                      {selectedRisk.citations
+                        .map((c) => `${c.law_name}${c.article}`)
+                        .join("、")}
+                    </span>
+                    <button
+                      type="button"
+                      onClick={() => setActiveTab("laws")}
+                      className="text-[#8C857B] hover:text-[#163A2E] shrink-0 cursor-pointer"
+                    >
+                      看原文 →
+                    </button>
+                  </>
+                ) : (
+                  <span className="text-[#78716C] leading-relaxed">
+                    {selectedRisk.citation_notice ||
+                      "未精确匹配单一法条，系统拒绝编造，建议致电 12348 核实。"}
+                  </span>
+                )}
+              </div>
+            </div>
+          )}
+
+          {/* Tab 2: Verified Verbatim PRC Statutes */}
+          {activeTab === "laws" && (
+            <div className="space-y-4">
+              {selectedRisk.citations.length > 0 ? (
+                selectedRisk.citations.map((cit) => (
                   <div
-                    key={key}
-                    className="rounded-xl border border-[#DFD8C8] bg-[#F5F1E7] p-3.5 space-y-2"
+                    key={`${selectedRisk.clause_id}-${cit.law_id}`}
+                    className="space-y-2 pb-4 border-b border-[#EFEAE0] last:border-b-0 last:pb-0"
                   >
-                    <div className="flex flex-wrap items-center justify-between gap-1.5">
-                      <span className="text-xs font-bold text-[#163A2E]">
+                    <div className="flex flex-wrap items-baseline justify-between gap-1.5">
+                      <span className="text-[13px] font-semibold text-[#163A2E]">
                         {cit.law_name} {cit.article}
                       </span>
-                      <span className="text-[11px] px-1.5 py-0.5 rounded bg-white/80 text-[#163A2E] border border-[#D8D0BE]">
+                      <span className="text-[11px] text-[#8C857B]">
                         {cit.effective_date} 施行 · {cit.status}
                       </span>
                     </div>
-                    <p className="text-xs leading-relaxed text-[#44403C]">
-                      {cit.plain_summary}
+                    <blockquote className="border-l-2 border-[#163A2E]/35 pl-3.5 text-[13px] leading-[1.8] text-[#292524]">
+                      “{cit.official_text}”
+                    </blockquote>
+                    <p className="text-[11px] text-[#8C857B] leading-relaxed">
+                      {cit.source_authority} · {cit.scope_note}
                     </p>
-                    <button
-                      type="button"
-                      onClick={() => toggleLaw(key)}
-                      className="inline-flex items-center gap-1 text-[11px] font-medium text-[#163A2E] hover:underline cursor-pointer"
-                    >
-                      {expanded ? (
-                        <>
-                          <ChevronUp className="w-3.5 h-3.5" /> 收起官方逐字原文
-                        </>
-                      ) : (
-                        <>
-                          <ChevronDown className="w-3.5 h-3.5" /> 展开官方逐字原文核对
-                        </>
-                      )}
-                    </button>
-                    {expanded && (
-                      <div className="rounded-lg bg-white border border-[#E6E0D3] p-2.5 text-xs leading-relaxed text-[#292524] space-y-1.5">
-                        <p>“{cit.official_text}”</p>
-                        <div className="text-[11px] text-[#78716C] pt-1 border-t border-[#F0ECE3]">
-                          来源：{cit.source_authority} · 适用边界：{cit.scope_note}
-                        </div>
-                      </div>
-                    )}
                   </div>
-                );
-              })
-            ) : (
-              <div className="rounded-xl border border-[#FDE68A] bg-[#FFFBEB] p-3 text-xs leading-relaxed text-[#92400E]">
-                {selectedRisk.citation_notice ||
-                  "当前内置全国成文法库未精确匹配单一法条，系统拒绝编造法条，建议免费致电 12348 核实。"}
-              </div>
-            )}
-          </div>
+                ))
+              ) : (
+                <p className="text-xs leading-relaxed text-[#78716C]">
+                  {selectedRisk.citation_notice ||
+                    "当前内置全国成文法库未精确匹配单一法条，系统拒绝编造法条，建议免费致电 12348 核实。"}
+                </p>
+              )}
+            </div>
+          )}
 
-          {/* Revision & Copyable Negotiation Script */}
-          <div className="rounded-xl bg-white border border-[#E6E0D3] p-3.5 space-y-2.5">
-            <div>
-              <div className="text-xs font-semibold text-[#163A2E] mb-1">建议怎么改</div>
-              <p className="text-xs leading-relaxed text-[#44403C]">
-                {selectedRisk.suggested_revision}
-              </p>
-            </div>
-            <div className="pt-2 border-t border-[#F0ECE3]">
-              <div className="flex items-center justify-between gap-2 mb-1.5">
-                <span className="text-xs font-semibold text-[#163A2E]">
-                  可直接发给对方的谈判话术
-                </span>
-                <button
-                  type="button"
-                  onClick={() =>
-                    void handleCopy(selectedRisk.clause_id, selectedRisk.negotiation_script)
-                  }
-                  className="inline-flex items-center gap-1 px-2 py-1 rounded-md text-[11px] font-medium bg-[#F6F3EC] hover:bg-[#ECE6D9] text-[#163A2E] transition cursor-pointer"
-                >
-                  {copiedId === selectedRisk.clause_id ? (
-                    <>
-                      <Check className="w-3 h-3 text-[#15803D]" /> 已复制
-                    </>
-                  ) : (
-                    <>
-                      <Copy className="w-3 h-3" /> 一键复制
-                    </>
-                  )}
-                </button>
+          {/* Tab 3: Negotiation Script + Bottom-Line Fallback Strategy */}
+          {activeTab === "negotiate" && (
+            <div className="space-y-4">
+              <div>
+                <div className="flex items-center justify-between gap-2 mb-2">
+                  <span className="text-[11px] font-medium text-[#8C857B]">
+                    可直接发给对方的微信话术
+                  </span>
+                  <button
+                    type="button"
+                    onClick={() =>
+                      void handleCopy(selectedRisk.clause_id, selectedRisk.negotiation_script)
+                    }
+                    className="inline-flex items-center gap-1 text-[11px] font-medium text-[#163A2E] hover:underline cursor-pointer"
+                  >
+                    {copiedId === selectedRisk.clause_id ? (
+                      <>
+                        <Check className="w-3 h-3" /> 已复制
+                      </>
+                    ) : (
+                      <>
+                        <Copy className="w-3 h-3" /> 复制话术
+                      </>
+                    )}
+                  </button>
+                </div>
+                <p className="text-[13px] leading-[1.8] text-[#1C1917] bg-white rounded-xl p-3.5 border border-[#EAE4D8]">
+                  {selectedRisk.negotiation_script}
+                </p>
               </div>
-              <p className="text-xs leading-relaxed text-[#292524] bg-[#FBF9F5] rounded-lg p-2.5 border border-[#EFEAE0]">
-                {selectedRisk.negotiation_script}
-              </p>
+
+              {selectedRisk.fallback_strategy?.trim() && (
+                <div className="pt-3.5 border-t border-[#EFEAE0]">
+                  <div className="text-[11px] font-medium text-[#8C857B] mb-1.5">
+                    如果对方不同意（底线折中方案）
+                  </div>
+                  <p className="border-l-2 border-[#163A2E]/60 pl-3.5 text-[13px] leading-[1.8] text-[#3B3632]">
+                    {selectedRisk.fallback_strategy}
+                  </p>
+                </div>
+              )}
             </div>
-          </div>
+          )}
         </div>
       ) : (
-        <div className="rounded-xl bg-white border border-[#E6E0D3] p-5 text-center space-y-2">
-          <CheckCircle2 className="w-7 h-7 text-[#15803D] mx-auto" />
-          <div className="text-sm font-semibold text-[#1C1917]">
-            {selectedClause ? `${selectedClause.title} · 未发现明显违规` : "暂未发现高危陷阱"}
+        <div className="py-6 text-center space-y-1.5">
+          <div className="text-sm font-medium text-[#1C1917]">
+            {selectedClause ? `${selectedClause.title} · 暂未发现明显风险` : "暂未发现高危陷阱"}
           </div>
-          <p className="text-xs text-[#57534E] leading-relaxed">
-            点击左侧带红/黄标记的条款，可立即查看大白话解读、官方现行法规原文和谈判话术。
+          <p className="text-xs text-[#8C857B] leading-relaxed">
+            点击左侧带红/黄边线的条款，可查看解读、现行依据与沟通话术。
           </p>
         </div>
       )}
 
-      {/* Collapsible Follow-Up Q&A */}
-      <div className="pt-2 border-t border-[#E6E0D3]">
+      {/* Minimal Collapsible Follow-Up Q&A */}
+      <div className="pt-3.5 border-t border-[#EAE4D8]">
         <button
           type="button"
           onClick={() => setFollowUpOpen((v) => !v)}
-          className="w-full flex items-center justify-between text-xs font-semibold text-[#163A2E] py-1 cursor-pointer"
+          className="w-full flex items-center justify-between text-xs text-[#57534E] hover:text-[#163A2E] cursor-pointer"
         >
-          <span className="flex items-center gap-1.5">
-            <MessageSquare className="w-3.5 h-3.5" />
-            针对这份合同继续追问（如“对方死活不改怎么办？”）
-          </span>
+          <span>针对这份合同继续追问</span>
           {followUpOpen ? <ChevronUp className="w-3.5 h-3.5" /> : <ChevronDown className="w-3.5 h-3.5" />}
         </button>
 
         {followUpOpen && (
-          <div className="mt-2.5 space-y-2.5">
+          <div className="mt-3 space-y-2.5">
             <div className="flex gap-2">
               <input
                 type="text"
@@ -312,7 +386,7 @@ export function RiskInspector({
                 onKeyDown={(e) => {
                   if (e.key === "Enter") void handleFollowUp();
                 }}
-                placeholder="输入你的疑问，例如：如果房东不同意删第3条怎么谈？"
+                placeholder="输入你的疑问，如：对方不肯改第3条怎么办？"
                 className="flex-1 min-w-0 rounded-lg border border-[#E6E0D3] bg-white px-3 py-2 text-xs text-[#1C1917] placeholder:text-[#A8A29E] focus:outline-none focus:border-[#163A2E]"
               />
               <button
@@ -321,30 +395,24 @@ export function RiskInspector({
                 disabled={asking || !question.trim()}
                 className="px-3 py-2 rounded-lg bg-[#163A2E] text-white text-xs font-medium hover:bg-[#1F4D3D] disabled:opacity-50 inline-flex items-center gap-1 cursor-pointer shrink-0"
               >
-                <Send className="w-3.5 h-3.5" />
+                <Send className="w-3 h-3" />
                 {asking ? "思考中" : "追问"}
               </button>
             </div>
 
             {followUpError && (
-              <div className="text-xs text-[#B91C1C] bg-[#FEF2F2] border border-[#FECACA] rounded-lg px-2.5 py-2">
-                {followUpError}
-              </div>
+              <div className="text-xs text-[#B91C1C] leading-relaxed">{followUpError}</div>
             )}
 
             {followUpAnswer && (
-              <div className="rounded-xl bg-white border border-[#E6E0D3] p-3 space-y-2 text-xs leading-relaxed text-[#292524]">
+              <div className="rounded-xl bg-white border border-[#EAE4D8] p-3 space-y-2 text-xs leading-relaxed text-[#292524]">
                 <p className="whitespace-pre-line">{followUpAnswer.answer}</p>
                 {followUpAnswer.citations.length > 0 && (
-                  <div className="pt-2 border-t border-[#F0ECE3] flex flex-wrap gap-1.5">
-                    {followUpAnswer.citations.map((c) => (
-                      <span
-                        key={c.law_id}
-                        className="px-2 py-0.5 rounded bg-[#F5F1E7] text-[#163A2E] font-medium text-[11px]"
-                      >
-                        {c.law_name} {c.article}
-                      </span>
-                    ))}
+                  <div className="pt-2 border-t border-[#F0ECE3] text-[11px] text-[#163A2E]">
+                    依据：
+                    {followUpAnswer.citations
+                      .map((c) => `${c.law_name}${c.article}`)
+                      .join("、")}
                   </div>
                 )}
               </div>
@@ -353,18 +421,9 @@ export function RiskInspector({
         )}
       </div>
 
-      {/* Calm Honest Legal Boundary & Free Hotlines */}
-      <footer className="pt-2 border-t border-[#EAE4D8] text-[11px] leading-relaxed text-[#78716C] space-y-1">
-        <p>{result.disclaimer}</p>
-        <div className="flex flex-wrap items-center gap-x-3 gap-y-0.5 text-[10.5px] text-[#A8A29E] font-mono">
-          <span>耗时 {result.stats.duration_ms}ms</span>
-          <span>模式：{result.stats.analysis_source === "online_ai" ? "在线AI" : "离线演示"}</span>
-          {result.stats.hallucinations_blocked > 0 && (
-            <span className="text-[#163A2E] font-semibold">
-              已拦截 {result.stats.hallucinations_blocked} 处疑似编造法条
-            </span>
-          )}
-        </div>
+      {/* Quiet Single-Line Legal Boundary */}
+      <footer className="pt-3 border-t border-[#EAE4D8] text-[11px] leading-relaxed text-[#8C857B]">
+        AI 辅助初审参考，不构成正式法律意见 · 免费维权热线 12348 / 12333 / 12315
       </footer>
     </aside>
   );

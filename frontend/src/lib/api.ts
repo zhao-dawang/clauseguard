@@ -198,3 +198,15 @@ export async function runLocalEval(): Promise<EvalRunResult> {
   if (!res.ok) throw new Error("运行评测实验台失败。");
   return res.json();
 }
+
+export async function exportAnnotatedDocx(result: ReviewResult): Promise<Blob> {
+  const res = await fetch("/api/export/docx", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ result }),
+  });
+  if (!res.ok) {
+    throw new Error(await extractErrorDetail(res, "导出 Word 批注文档失败，请稍后重试。"));
+  }
+  return res.blob();
+}

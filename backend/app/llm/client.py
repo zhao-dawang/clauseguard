@@ -26,6 +26,7 @@ from app.llm.prompts import (
 )
 from app.rag.corpus import LawCorpus
 from app.rag.diff_engine import compute_substantive_diffs, count_ignored_noise_clauses
+from app.rag.fact_extractor import extract_key_facts
 from app.rag.parser import infer_contract_context, split_clauses
 from app.rag.retriever import HybridRetriever
 from app.rag.verifier import RawLLMRiskItem, hydrate_law_ids, verify_and_hydrate_risks
@@ -303,6 +304,7 @@ class ContractReviewService:
             effective_role=eff_role,
             role_notice=INTERN_ROLE_NOTICE if eff_role == "intern" else None,
             disclaimer=STANDARD_DISCLAIMER,
+            key_facts=extract_key_facts(text, eff_cat),
             clauses=clauses,
             risks=merged_risks,
             summary=build_review_summary(clauses, merged_risks),

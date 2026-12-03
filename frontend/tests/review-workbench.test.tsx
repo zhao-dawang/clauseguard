@@ -10,6 +10,10 @@ const MOCK_REVIEW_A: ReviewResult = {
   effective_role: "tenant",
   role_notice: null,
   disclaimer: "本工具提供AI辅助初审参考，免费法律热线12348。",
+  key_facts: [
+    { label: "月租金", value: "2600元/月 · 押一付三" },
+    { label: "押金", value: "2600元" },
+  ],
   clauses: [
     {
       clause_id: "C01",
@@ -50,6 +54,7 @@ const MOCK_REVIEW_A: ReviewResult = {
       citation_notice: null,
       suggested_revision: "约定正常磨损不扣押金，违约金封顶1个月租金。",
       negotiation_script: "房东您好，建议把提前退租违约金调整为1个月押金封顶。",
+      fallback_strategy: "底线是手写补充允许转租免违约金，并录制入住验房视频留证。",
     },
     {
       clause_id: "C02",
@@ -172,6 +177,67 @@ describe("ClauseGuard Editorial Website & ReviewWorkbench", () => {
       expect(screen.getByText("房屋大修责任转嫁租客")).toBeInTheDocument();
     });
     expect(screen.getByText(/第七百一十二条/)).toBeInTheDocument();
+  });
+
+  it("renders key facts strip, progressive 3-tab inspector with fallback strategy, and Word export button", async () => {
+    let exportCalled = false;
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (url: string) => {
+        if (url.includes("/api/health")) {
+          return new Response(
+            JSON.stringify({
+              status: "ok",
+              mode: "demo_only",
+              laws_count: 40,
+              retrieval_engine: "BM25 + Local Semantic Vector (RRF)",
+            }),
+            { status: 200 },
+          );
+        }
+        if (url.includes("/api/samples")) {
+          return new Response(
+            JSON.stringify({
+              contracts: MOCK_SAMPLES,
+              diff_sample: {
+                title: "对比",
+                category: "employment",
+                role: "employee",
+                old_text: "旧",
+                new_text: "新",
+              },
+            }),
+            { status: 200 },
+          );
+        }
+        if (url.includes("/api/export/docx")) {
+          exportCalled = true;
+          return new Response(new Blob(["fake-docx"]), { status: 200 });
+        }
+        return new Response("{}", { status: 200 });
+      }),
+    );
+
+    render(<App />);
+    await waitFor(() => expect(screen.getByText(/先看清每一行潜台词/)).toBeInTheDocument());
+    fireEvent.click(screen.getByRole("button", { name: /直接体验租房高危样例/ }));
+
+    await waitFor(() => expect(screen.getByText("2600元/月 · 押一付三")).toBeInTheDocument());
+
+    // Default tab is 核心解读 (script/fallback hidden to reduce clutter)
+    expect(screen.queryByText(/底线是手写补充允许转租/)).not.toBeInTheDocument();
+
+    // Switch to 官方依据 tab
+    fireEvent.click(screen.getByRole("tab", { name: /官方依据/ }));
+    expect(screen.getByText(/出租人无正当理由不得扣减押金/)).toBeInTheDocument();
+
+    // Switch to 怎么谈 tab -> displays script + bottom-line fallback strategy
+    fireEvent.click(screen.getByRole("tab", { name: /怎么谈/ }));
+    expect(screen.getByText(/底线是手写补充允许转租/)).toBeInTheDocument();
+
+    // Click 导出 Word -> calls POST /api/export/docx
+    fireEvent.click(screen.getByRole("button", { name: /导出 Word/ }));
+    await waitFor(() => expect(exportCalled).toBe(true));
   });
 
   it("shows single-entry camera/album sheet in ImportModal and 1-click demo fallback on API error", async () => {

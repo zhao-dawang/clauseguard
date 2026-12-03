@@ -11,6 +11,12 @@ GENERAL_FAIRNESS_NOTICE = (
 )
 
 
+DEFAULT_FALLBACK_STRATEGY = (
+    "若对方暂不愿改动正文，至少要求在微信或邮件中书面确认关键承诺并截图留证；"
+    "若涉及违法红线或高额资金风险且对方拒不修改，建议果断放弃签约。"
+)
+
+
 class RawLLMRiskItem(BaseModel):
     clause_id: str
     risk_level: RiskLevel
@@ -19,6 +25,7 @@ class RawLLMRiskItem(BaseModel):
     cited_law_ids: list[str] = Field(default_factory=list)
     suggested_revision: str = ""
     negotiation_script: str = ""
+    fallback_strategy: str = ""
 
 
 class VerificationReport(BaseModel):
@@ -139,6 +146,7 @@ def verify_and_hydrate_risks(
                 or "建议与对方协商删除或明确双方对等的权责边界。",
                 negotiation_script=raw.negotiation_script.strip()
                 or "您好，这条条款对我的风险偏高，咱们能不能按现行法规和常规做法微调得更公平一些？",
+                fallback_strategy=raw.fallback_strategy.strip() or DEFAULT_FALLBACK_STRATEGY,
             )
         )
 

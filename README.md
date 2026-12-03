@@ -30,7 +30,7 @@ license: Apache License 2.0
 ## 主要页面
 
 - **首页**：说明用途并提供租房、入职、在校实习/培训三类高危样例入口。
-- **审阅台**：支持文档上传、拍照/相册传图（需配置支持识图的视觉模型 `AI_VISION_MODEL`）和直接粘贴文本；左右分栏联动查看条款解读、展开官方原文、复制谈判话术、继续追问及导出 Markdown 报告。
+- **审阅台**：支持文档上传、拍照/相册传图（需配置支持识图的视觉模型 `AI_VISION_MODEL`）和直接粘贴文本；顶部自动提取月租/薪资、押金、期限、违约金等核心要素速览，右侧按「核心解读 / 官方依据 / 怎么谈（含微信话术与底线折中方案）」分层展开，支持继续追问及纯内存导出带批注 Word（`.docx`）和 Markdown 报告。
 - **版本对比**：比对新旧两版合同，忽略空格和标点变动，标出实质修改的条款与风险。
 - **法规库**：按类别和关键词浏览全部 40 条内置现行成文法。
 - **评测页**：内置 24 条标注条款（20 条高危 + 4 条正常合规对照）和 10 组伪造/越权法条压测用例，可在页面实时重跑：
@@ -42,7 +42,7 @@ license: Apache License 2.0
 
 - **后端**：Python 3.13 / FastAPI / Pydantic v2 / `uv` / `pypdf` / `python-docx` / `jieba` / `rank-bm25` / `numpy` / `openai`
 - **前端**：React 19 / TypeScript / Vite / Tailwind CSS v4
-- **测试与部署**：`pytest`（36 项）+ Vitest（10 项）+ 两阶段单容器 `Dockerfile`（端口 `7860`）+ GitHub Actions CI
+- **测试与部署**：`pytest`（40 项）+ Vitest（11 项）+ 两阶段单容器 `Dockerfile`（端口 `7860`）+ GitHub Actions CI
 
 ## 本地运行
 

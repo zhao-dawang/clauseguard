@@ -44,11 +44,13 @@ def build_review_prompts(
         "2. 只输出真正存在高危(high)或注意(medium)风险的条款；公平合理的正常条款不要列入 risks，避免误报制造焦虑。\n"
         "3. 大白话解读（plain_explanation）要一针见血、通俗易懂，直接告诉年轻人“这条为什么坑、签了会吃什么亏”。\n"
         "4. 谈判修改话术（negotiation_script）要礼貌、得体、可直接发微信给房东/HR/机构。\n"
-        f"5. {role_rule}\n"
-        "6. 必须仅输出合法 JSON 对象，格式为：\n"
+        "5. 底线折中方案（fallback_strategy）要务实：如果对方死活不同意按理想方案改，给一句退一步保底线或书面留证止损的建议（<=55字）。\n"
+        f"6. {role_rule}\n"
+        "7. 必须仅输出合法 JSON 对象，格式为：\n"
         '{"risks": [{"clause_id": "C01", "risk_level": "high"|"medium", "title": "简短风险标题(<=18字)", '
         '"plain_explanation": "大白话避坑解读", "cited_law_ids": ["LAW-ID"], '
-        '"suggested_revision": "具体修改方向", "negotiation_script": "可直接复制的礼貌沟通话术"}]}'
+        '"suggested_revision": "具体修改方向", "negotiation_script": "可直接复制的礼貌沟通话术", '
+        '"fallback_strategy": "对方不同意时的底线折中或止损建议"}]}'
     )
     clauses_payload = [
         {"clause_id": c.clause_id, "title": c.title, "text": c.text} for c in clauses
@@ -68,7 +70,7 @@ def build_repair_prompts(
     system_prompt = (
         "你上一次输出的 cited_law_ids 包含不在白名单中的非法编号（已被后端防幻觉拦截）。\n"
         "请严格重新核对以下受影响条款：仅从给定【合法法条白名单】中选择确实适用的 law_id；若确实没有精确匹配条文，请输出空数组 []。\n"
-        "必须仅输出合法 JSON 对象：{\"risks\": [{\"clause_id\", \"risk_level\", \"title\", \"plain_explanation\", \"cited_law_ids\", \"suggested_revision\", \"negotiation_script\"}]}"
+        "必须仅输出合法 JSON 对象：{\"risks\": [{\"clause_id\", \"risk_level\", \"title\", \"plain_explanation\", \"cited_law_ids\", \"suggested_revision\", \"negotiation_script\", \"fallback_strategy\"}]}"
     )
     clauses_payload = [{"clause_id": c.clause_id, "text": c.text} for c in clauses]
     user_prompt = (

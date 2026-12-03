@@ -8,6 +8,7 @@ from pathlib import Path
 from app.llm.prompts import INTERN_ROLE_NOTICE, STANDARD_DISCLAIMER
 from app.rag.corpus import LawCorpus
 from app.rag.diff_engine import compute_substantive_diffs, count_ignored_noise_clauses
+from app.rag.fact_extractor import extract_key_facts
 from app.rag.parser import infer_contract_context, normalize_text, split_clauses
 from app.rag.retriever import HybridRetriever
 from app.rag.verifier import RawLLMRiskItem, hydrate_law_ids, verify_and_hydrate_risks
@@ -212,6 +213,32 @@ OFFLINE_RED_FLAG_RULES: list[tuple[str, RiskLevel, str, re.Pattern[str], str, st
 ]
 
 
+OFFLINE_FALLBACK_BY_LAW: dict[str, str] = {
+    "ZFLZ-2025-07": "违规隔断房存在随时被拆清退与消防隐患，这条没有妥协空间，建议直接换正规卧室房源。",
+    "ZFLZ-2025-08": "若房东不愿主动跑腿，可约定你自行线上免费备案，房东只需提供租赁合同和权属信息照片即可。",
+    "ZFLZ-2025-09": "底线是入住后经沟通自行更换门锁芯（退租换回），并在微信上让房东书面确认“带看提前24小时预约”。",
+    "ZFLZ-2025-10": "若房东不肯删“自然磨损”字样，入住当天务必录一镜到底验收视频发到微信留证，退房时按原状比对。",
+    "ZFLZ-2025-12": "暴力断水断电换锁涉及人身和财物底线，对方坚持保留建议直接不签；如已签遇侵权可立即报警并拨打 12345。",
+    "MFD-712": "如果房东嫌改条款麻烦，退一步可手写补充一行：“单次 200 元以内小耗材租客修，200 元以上及大件自然老化房东修”并双方签字。",
+    "MFD-725": "哪怕合同没删，法定“买卖不破租赁”依然有效；留好租房合同和转账凭证，遇强制赶人可依法拒绝或要求赔偿。",
+    "LDJS2-2025-19": "不缴社保不仅违法还影响落户/买房/医保，原则上不建议妥协；若暂时签了，保存工资条与微信记录，离职时仍可依法追缴并主张补偿。",
+    "LDHTF-19": "如果 HR 称制式模板改不了，底线是让 HR 在企业微信/邮件里书面确认实际试用期为 2 个月；超期部分依法可主张赔偿。",
+    "LDHTF-20": "若对方以模板固定为由推脱，务必保留 Offer 邮件里的薪资约定；入职后实发低于 80% 可向劳动监察（12333）投诉补差。",
+    "LDHTF-09": "证件原件绝对不能交！最多当面核验后只给标有“仅限入职存档”水印的复印件，保证金一分不要交。",
+    "LDHTF-25": "普通员工辞职违约金本身就违法无效；实在想先拿 Offer 也要确认没签虚假“专项技术培训费收据”，以免日后扯皮。",
+    "LDHTF-37": "法律规定提前 30 天（试用期 3 天）书面通知即生效；若 HR 不肯改字面，离职时发正式邮件+EMS 邮寄通知即可，无需等审批。",
+    "LDHTF-87": "若公司拒绝改格式模板，平时务必留存好周报、绩效沟通邮件与工作成果截图，防止被随意贴“不胜任”标签。",
+    "LDJS2-2025-13": "普通岗位被要求签全行业竞业，先问清是否能不签；实在躲不过，务必要求书面写清核心竞品名单（如不超过 5 家）及不低于 30% 月补偿。",
+    "LDHTF-24": "超过 2 年的部分依法自动无效，但建议签约前就在补充协议里把期限压到 6–12 个月，避免离职后择业受限。",
+    "LDHTF-23": "如对方坚持不写具体补偿比例，至少在邮件中确认“离职后若未按月发放竞业补偿，则竞业限制自动免除”。",
+    "XBF-TL-2024-22": "凡是打着实习/招聘名义办分期贷款的，底线是立刻离开绝不签字、绝不刷脸授权任何消费贷平台。",
+    "XBF-26": "若确需参加正规培训，底线是把销售口头承诺的“不满意退费比例”一字不差写进补充条款并加盖公章再付款。",
+    "MFD-506": "如果对方不肯改正文，至少要求公司在入职前为你购买一份保额明确的雇主责任险或意外险并查看保单。",
+    "MFD-585": "若对方坚持保留违约金，底线是协商明确封顶上限（如不超过半个月补贴或实际直接损失），不要签上万元空白责任。",
+    "MFD-497": "遇明显单方免责模板，至少把对方承诺的服务/交付标准通过微信文字确认并留档，争议时可作为显失公平证据。",
+}
+
+
 def load_samples(corpus: LawCorpus) -> dict:
     raw = json.loads(DEFAULT_SAMPLES_PATH.read_text(encoding="utf-8"))
     hydrated_contracts = []
@@ -233,6 +260,7 @@ def load_samples(corpus: LawCorpus) -> dict:
             effective_role=item["role"],
             role_notice=INTERN_ROLE_NOTICE if item["role"] == "intern" else None,
             disclaimer=STANDARD_DISCLAIMER,
+            key_facts=extract_key_facts(item["text"], item["category"]),
             clauses=clauses,
             risks=report.verified_risks,
             summary=summary,
@@ -345,6 +373,7 @@ def screen_clause_offline(
         cited_law_ids=final_ids,
         suggested_revision=revisions[0],
         negotiation_script=scripts[0],
+        fallback_strategy=OFFLINE_FALLBACK_BY_LAW.get(final_ids[0], ""),
     )
 
 
@@ -400,6 +429,7 @@ def review_offline_demo(
         effective_role=eff_role,
         role_notice=INTERN_ROLE_NOTICE if eff_role == "intern" else None,
         disclaimer=STANDARD_DISCLAIMER,
+        key_facts=extract_key_facts(normalized, eff_cat),
         clauses=clauses,
         risks=report.verified_risks,
         summary=build_review_summary(clauses, report.verified_risks),

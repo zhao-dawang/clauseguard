@@ -62,6 +62,11 @@ class HydratedCitation(BaseModel):
     citation_verified: bool = True
 
 
+class KeyFactItem(BaseModel):
+    label: str
+    value: str
+
+
 class RiskItem(BaseModel):
     clause_id: str
     risk_level: RiskLevel
@@ -72,6 +77,7 @@ class RiskItem(BaseModel):
     citation_notice: str | None = None
     suggested_revision: str
     negotiation_script: str
+    fallback_strategy: str = ""
 
 
 class ReviewSummary(BaseModel):
@@ -101,10 +107,15 @@ class ReviewResult(BaseModel):
     effective_role: UserRole
     role_notice: str | None = None
     disclaimer: str
+    key_facts: list[KeyFactItem] = Field(default_factory=list)
     clauses: list[ClauseItem]
     risks: list[RiskItem]
     summary: ReviewSummary
     stats: ReviewStats
+
+
+class ExportDocxRequest(BaseModel):
+    result: ReviewResult
 
 
 class ReviewStreamRequest(BaseModel):
