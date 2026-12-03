@@ -4,6 +4,7 @@ interface SiteHeaderProps {
   activeTab: NavTab;
   onSelect: (tab: NavTab) => void;
   onOpenImport: () => void;
+  vaultCount: number;
   health: HealthInfo | null;
   demoMode: boolean;
   onToggleDemoMode: (next: boolean) => void;
@@ -12,15 +13,16 @@ interface SiteHeaderProps {
 const NAV_ITEMS: Array<{ id: NavTab; label: string; mobileLabel: string }> = [
   { id: "home", label: "首页", mobileLabel: "首页" },
   { id: "review", label: "审阅台", mobileLabel: "审阅" },
+  { id: "vault", label: "合同夹", mobileLabel: "合同夹" },
   { id: "diff", label: "版本对比", mobileLabel: "对比" },
   { id: "laws", label: "法规库", mobileLabel: "法规" },
-  { id: "eval", label: "评测", mobileLabel: "评测" },
 ];
 
 export function SiteHeader({
   activeTab,
   onSelect,
   onOpenImport,
+  vaultCount,
   health,
   demoMode,
   onToggleDemoMode,
@@ -66,6 +68,11 @@ export function SiteHeader({
                   }`}
                 >
                   {item.label}
+                  {item.id === "vault" && vaultCount > 0 ? (
+                    <span className="ml-1 text-[11px] text-[#8C857B] tabular-nums">
+                      ({vaultCount})
+                    </span>
+                  ) : null}
                   {active && (
                     <span
                       className="absolute left-0 right-0 bottom-0 h-[2px] rounded-full"

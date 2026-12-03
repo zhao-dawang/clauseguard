@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
+import { ContractVaultView } from "./components/ContractVaultView";
 import { DiffView } from "./components/DiffView";
-import { EvalView } from "./components/EvalView";
 import { HomePage } from "./components/HomePage";
 import { ImportModal } from "./components/ImportModal";
 import { LawsView } from "./components/LawsView";
@@ -8,7 +8,14 @@ import { ReviewWorkbench, type PendingSubmission } from "./components/ReviewWork
 import { SiteFooter } from "./components/SiteFooter";
 import { SiteHeader } from "./components/SiteHeader";
 import { fetchHealth, fetchSamples } from "./lib/api";
-import type { DiffSample, HealthInfo, NavTab, SampleContract } from "./types/api";
+import {
+  clearContractVault,
+  loadContractVault,
+  removeContractFromVault,
+  saveContractToVault,
+  type SavedContractRecord,
+} from "./lib/contract-vault";
+import type { DiffSample, HealthInfo, NavTab, ReviewResult, SampleContract } from "./types/api";
 
 export default function App() {
   const [activeTab, setActiveTab] = useState<NavTab>("home");
@@ -18,8 +25,13 @@ export default function App() {
   const [demoMode, setDemoMode] = useState<boolean>(true);
   const [bootError, setBootError] = useState<string | null>(null);
 
+  const [vaultRecords, setVaultRecords] = useState<SavedContractRecord[]>(() =>
+    loadContractVault(),
+  );
   const [importOpen, setImportOpen] = useState(false);
   const [requestedSampleId, setRequestedSampleId] = useState<string | null>(null);
+  const [requestedVaultRecord, setRequestedVaultRecord] =
+    useState<SavedContractRecord | null>(null);
   const [pendingSubmission, setPendingSubmission] = useState<PendingSubmission | null>(null);
 
   useEffect(() => {
@@ -42,15 +54,41 @@ export default function App() {
   }, []);
 
   const handleOpenSample = (sampleId: string) => {
+    setRequestedVaultRecord(null);
     setRequestedSampleId(sampleId);
     setActiveTab("review");
     window.scrollTo?.({ top: 0, behavior: "smooth" });
   };
 
+  const handleOpenVaultRecord = (record: SavedContractRecord) => {
+    setRequestedSampleId(null);
+    setRequestedVaultRecord(record);
+    setActiveTab("review");
+    window.scrollTo?.({ top: 0, behavior: "smooth" });
+  };
+
   const handleImportSubmit = (payload: PendingSubmission) => {
+    setRequestedVaultRecord(null);
     setPendingSubmission(payload);
     setActiveTab("review");
     window.scrollTo?.({ top: 0, behavior: "smooth" });
+  };
+
+  const handleSavedToVault = (result: ReviewResult, sourceText: string) => {
+    const { records } = saveContractToVault(result, sourceText);
+    setVaultRecords(records);
+  };
+
+  const handleDeleteVaultRecord = (id: string) => {
+    setVaultRecords(removeContractFromVault(id));
+    if (requestedVaultRecord?.id === id) {
+      setRequestedVaultRecord(null);
+    }
+  };
+
+  const handleClearVault = () => {
+    setVaultRecords(clearContractVault());
+    setRequestedVaultRecord(null);
   };
 
   return (
@@ -65,6 +103,7 @@ export default function App() {
           window.scrollTo?.({ top: 0, behavior: "smooth" });
         }}
         onOpenImport={() => setImportOpen(true)}
+        vaultCount={vaultRecords.length}
         health={health}
         demoMode={demoMode}
         onToggleDemoMode={setDemoMode}
@@ -90,18 +129,29 @@ export default function App() {
         <ReviewWorkbench
           samples={samples}
           initialSampleId={requestedSampleId}
+          initialVaultRecord={requestedVaultRecord}
           pendingSubmission={pendingSubmission}
           onConsumePending={() => setPendingSubmission(null)}
+          onSavedToVault={handleSavedToVault}
+          vaultCount={vaultRecords.length}
+          onOpenVault={() => setActiveTab("vault")}
           demoMode={demoMode}
           onToggleDemoMode={setDemoMode}
           onOpenImport={() => setImportOpen(true)}
         />
+      ) : activeTab === "vault" ? (
+        <ContractVaultView
+          records={vaultRecords}
+          onOpenRecord={handleOpenVaultRecord}
+          onDeleteRecord={handleDeleteVaultRecord}
+          onClearAll={handleClearVault}
+          onOpenImport={() => setImportOpen(true)}
+          onOpenSample={() => handleOpenSample(samples[0]?.sample_id || "rental_trap")}
+        />
       ) : activeTab === "diff" ? (
         <DiffView diffSample={diffSample} demoMode={demoMode} />
-      ) : activeTab === "laws" ? (
-        <LawsView />
       ) : (
-        <EvalView />
+        <LawsView />
       )}
 
       <SiteFooter

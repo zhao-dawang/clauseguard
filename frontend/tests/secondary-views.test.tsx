@@ -1,9 +1,15 @@
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
+import { ContractVaultView } from "../src/components/ContractVaultView";
 import { DiffView } from "../src/components/DiffView";
-import { EvalView } from "../src/components/EvalView";
 import { LawsView } from "../src/components/LawsView";
-import type { DiffSample } from "../src/types/api";
+import {
+  clearContractVault,
+  loadContractVault,
+  removeContractFromVault,
+  saveContractToVault,
+} from "../src/lib/contract-vault";
+import type { DiffSample, ReviewResult } from "../src/types/api";
 
 const MOCK_DIFF_SAMPLE: DiffSample = {
   title: "初版入职 Offer vs HR 暗改终版",
@@ -118,92 +124,84 @@ describe("ClauseGuard Secondary Views", () => {
     expect(screen.getByText(/无正当理由不得扣减押金/)).toBeInTheDocument();
   });
 
-  it("EvalView runs live local evaluation and renders BM25 vs Hybrid metrics and 0.0% leaked hallucination", async () => {
-    let evalCalls = 0;
-    vi.stubGlobal(
-      "fetch",
-      vi.fn(async (url: string) => {
-        if (url.includes("/api/eval/run")) {
-          evalCalls += 1;
-          return new Response(
-            JSON.stringify({
-              risky_count: 20,
-              benign_count: 4,
-              retrieval_engine: "BM25 + Local Semantic Vector (RRF)",
-              bm25: {
-                strategy: "bm25",
-                recall_at_1: 0.8,
-                recall_at_3: 0.9,
-                recall_at_5: 0.95,
-                mrr: 0.8517,
-                avg_latency_ms: 0.65,
-              },
-              hybrid: {
-                strategy: "hybrid",
-                recall_at_1: 0.95,
-                recall_at_3: 1.0,
-                recall_at_5: 1.0,
-                mrr: 0.975,
-                avg_latency_ms: 0.72,
-              },
-              recall_at_3_lift: 0.1,
-              mrr_lift: 0.1233,
-              benign_control: {
-                total_benign: 4,
-                false_positives: 0,
-                false_positive_rate: 0.0,
-              },
-              adversarial_verifier: {
-                total_probes: 10,
-                passed_probes: 10,
-                total_injected_invalid: 10,
-                total_blocked: 10,
-                leaked_hallucinations: 0,
-                block_rate: 1.0,
-                probes: [
-                  {
-                    probe_id: "P01",
-                    description: "编造不存在的法条编号 FAKE-999",
-                    injected_law_ids: ["FAKE-999"],
-                    role: "tenant",
-                    blocked_count: 1,
-                    leaked_count: 0,
-                    passed: true,
-                  },
-                ],
-              },
-              cases: [
-                {
-                  case_id: "E06",
-                  category: "rental",
-                  role: "tenant",
-                  clause_text: "租期内房东把房子卖了，要求我七天之内必须无条件搬走。",
-                  expected_law_ids: ["MFD-725"],
-                  bm25_top3: ["MFD-713", "MFD-496", "XBF-TL-2024-22"],
-                  hybrid_top3: ["MFD-725", "MFD-713", "MFD-496"],
-                  bm25_hit: false,
-                  hybrid_hit: true,
-                  note: "口语“房子卖了赶人”测买卖不破租赁",
-                },
-              ],
-              llm_snapshot: null,
-            }),
-            { status: 200 },
-          );
-        }
-        return new Response("{}", { status: 200 });
-      }),
+  it("ContractVaultView persists contracts locally in browser storage, reopens them, and deletes cleanly", () => {
+    clearContractVault();
+    const mockReview: ReviewResult = {
+      contract_title: "朝阳区合租合同（个人存底）",
+      effective_category: "rental",
+      effective_role: "tenant",
+      role_notice: null,
+      disclaimer: "免费热线12348。",
+      key_facts: [{ label: "月租金", value: "2800元/月" }],
+      clauses: [
+        {
+          clause_id: "C01",
+          title: "第一条 押金",
+          text: "第一条 押金\n押金不退。",
+          start_char: 0,
+          end_char: 10,
+        },
+      ],
+      risks: [
+        {
+          clause_id: "C01",
+          risk_level: "high",
+          title: "押金不退霸王条款",
+          plain_explanation: "违法克扣押金。",
+          citation_status: "verified",
+          citations: [],
+          citation_notice: null,
+          suggested_revision: "写明退还押金期限。",
+          negotiation_script: "房东您好，请写清退押金标准。",
+          fallback_strategy: "入住录视频留证。",
+        },
+      ],
+      summary: {
+        overall_level: "high",
+        headline: "发现 1 处高危陷阱",
+        high_count: 1,
+        medium_count: 0,
+        safe_count: 0,
+        verified_citation_count: 0,
+      },
+      stats: {
+        duration_ms: 12,
+        clause_count: 1,
+        retrieved_laws_count: 1,
+        hallucinations_blocked: 0,
+        analysis_source: "offline_demo",
+        retrieval_engine: "RRF",
+      },
+    };
+
+    const { record } = saveContractToVault(mockReview, "第一条 押金\n押金不退。");
+    expect(loadContractVault()).toHaveLength(1);
+
+    const opened: string[] = [];
+    const deleted: string[] = [];
+    render(
+      <ContractVaultView
+        records={loadContractVault()}
+        onOpenRecord={(r) => opened.push(r.id)}
+        onDeleteRecord={(id) => {
+          deleted.push(id);
+          removeContractFromVault(id);
+        }}
+        onClearAll={() => clearContractVault()}
+        onOpenImport={() => {}}
+        onOpenSample={() => {}}
+      />,
     );
 
-    render(<EvalView />);
-    await waitFor(() => {
-      expect(screen.getAllByText("100.0%").length).toBeGreaterThanOrEqual(2);
-    });
-    expect(screen.getByText(/编造不存在的法条编号 FAKE-999/)).toBeInTheDocument();
+    expect(screen.getByText("朝阳区合租合同（个人存底）")).toBeInTheDocument();
+    expect(screen.getByText(/2800元\/月/)).toBeInTheDocument();
+    expect(screen.getByText(/不上传服务器存储/)).toBeInTheDocument();
 
-    fireEvent.click(screen.getByRole("button", { name: /实时重跑本地评测/ }));
-    await waitFor(() => {
-      expect(evalCalls).toBe(2);
-    });
+    fireEvent.click(screen.getByRole("button", { name: /打开审阅/ }));
+    expect(opened).toEqual([record.id]);
+
+    fireEvent.click(screen.getByRole("button", { name: /删除 朝阳区合租合同/ }));
+    expect(deleted).toEqual([record.id]);
+    expect(loadContractVault()).toHaveLength(0);
   });
 });

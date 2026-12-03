@@ -40,6 +40,13 @@ export function SiteFooter({ onSelect, lawsCount }: SiteFooterProps) {
           </button>
           <button
             type="button"
+            onClick={() => onSelect("vault")}
+            className="hover:text-[#163A2E] cursor-pointer"
+          >
+            我的合同夹
+          </button>
+          <button
+            type="button"
             onClick={() => onSelect("diff")}
             className="hover:text-[#163A2E] cursor-pointer"
           >
@@ -51,13 +58,6 @@ export function SiteFooter({ onSelect, lawsCount }: SiteFooterProps) {
             className="hover:text-[#163A2E] cursor-pointer"
           >
             官方现行法规库
-          </button>
-          <button
-            type="button"
-            onClick={() => onSelect("eval")}
-            className="hover:text-[#163A2E] cursor-pointer"
-          >
-            准确率评测实验台
           </button>
         </div>
       </div>

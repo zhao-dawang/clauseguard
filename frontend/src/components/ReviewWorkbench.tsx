@@ -1,6 +1,7 @@
 import { AlertCircle, Download, FileText, Loader2, Upload } from "lucide-react";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { streamReview } from "../lib/api";
+import type { SavedContractRecord } from "../lib/contract-vault";
 import { downloadDocxReport, downloadMarkdownReport } from "../lib/export-report";
 import type {
   ContractCategory,
@@ -22,8 +23,12 @@ export interface PendingSubmission {
 interface ReviewWorkbenchProps {
   samples: SampleContract[];
   initialSampleId?: string | null;
+  initialVaultRecord?: SavedContractRecord | null;
   pendingSubmission?: PendingSubmission | null;
   onConsumePending?: () => void;
+  onSavedToVault?: (result: ReviewResult, sourceText: string) => void;
+  vaultCount?: number;
+  onOpenVault?: () => void;
   demoMode: boolean;
   onToggleDemoMode: (next: boolean) => void;
   onOpenImport: () => void;
@@ -46,8 +51,12 @@ const SHORT_SAMPLE_LABELS: Record<string, string> = {
 export function ReviewWorkbench({
   samples,
   initialSampleId,
+  initialVaultRecord,
   pendingSubmission,
   onConsumePending,
+  onSavedToVault,
+  vaultCount = 0,
+  onOpenVault,
   demoMode,
   onToggleDemoMode,
   onOpenImport,
@@ -86,10 +95,26 @@ export function ReviewWorkbench({
     );
   };
 
+  // Load requested vault record immediately when opened from ContractVaultView
+  useEffect(() => {
+    if (!initialVaultRecord || pendingSubmission) return;
+    cancelInFlight();
+    setErrorMsg(null);
+    setActiveSampleId("custom");
+    setResult(initialVaultRecord.result);
+    setOnlyRisky(false);
+    setSelectedClauseId(
+      initialVaultRecord.result.risks[0]?.clause_id ||
+        initialVaultRecord.result.clauses[0]?.clause_id ||
+        null,
+    );
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [initialVaultRecord]);
+
   // Load requested sample (or default first sample) when entering Review Workbench
   useEffect(() => {
     if (samples.length === 0) return;
-    if (pendingSubmission) return;
+    if (pendingSubmission || initialVaultRecord) return;
     if (initialSampleId) {
       const target = samples.find((s) => s.sample_id === initialSampleId);
       if (target && activeSampleId !== target.sample_id) {
@@ -135,6 +160,7 @@ export function ReviewWorkbench({
       );
       if (seqRef.current !== reqSeq) return;
       setResult(reviewRes);
+      onSavedToVault?.(reviewRes, payload.text);
       setSelectedClauseId(
         reviewRes.risks[0]?.clause_id || reviewRes.clauses[0]?.clause_id || null,
       );
@@ -235,8 +261,17 @@ export function ReviewWorkbench({
           })}
           {activeSampleId === "custom" && (
             <span className="text-[#163A2E] font-semibold border-b border-[#163A2E] pb-0.5">
-              我的合同
+              我的合同（已存本地）
             </span>
+          )}
+          {vaultCount > 0 && onOpenVault && (
+            <button
+              type="button"
+              onClick={onOpenVault}
+              className="text-[#8C857B] hover:text-[#163A2E] transition cursor-pointer"
+            >
+              合同夹 ({vaultCount}) →
+            </button>
           )}
         </div>
 

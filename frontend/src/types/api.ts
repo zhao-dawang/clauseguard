@@ -9,7 +9,7 @@ export type ContractCategory =
 export type RiskLevel = "high" | "medium" | "low";
 export type CitationStatus = "verified" | "general_fairness_notice";
 export type AnalysisSource = "online_ai" | "offline_demo";
-export type NavTab = "home" | "review" | "diff" | "laws" | "eval";
+export type NavTab = "home" | "review" | "vault" | "diff" | "laws";
 
 export interface LawEntry {
   law_id: string;
