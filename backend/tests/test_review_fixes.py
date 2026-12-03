@@ -33,9 +33,14 @@ def test_finding_2_parse_2mb_upload_never_touches_disk_spooled_temp_file(monkeyp
     assert rolled_to_disk is False
 
 
-def test_finding_3_spa_root_serves_html_and_blocks_traversal():
+def test_finding_3_spa_root_serves_html_and_blocks_traversal(tmp_path, monkeypatch):
     """Critical #3: built SPA serves index.html on / and blocks traversal / NUL bytes."""
-    assert FRONTEND_DIST_DIR.exists(), "frontend/dist must exist after pnpm build"
+    dist_dir = tmp_path / "dist"
+    (dist_dir / "assets").mkdir(parents=True)
+    (dist_dir / "index.html").write_text("<!doctype html><html><body>ClauseGuard</body></html>", encoding="utf-8")
+    (tmp_path / ".env").write_text("AI_API_KEY=super-secret-never-leak\n", encoding="utf-8")
+    monkeypatch.setattr("app.main.FRONTEND_DIST_DIR", dist_dir)
+
     client = TestClient(create_app(Settings(ai_api_key="")))
 
     root = client.get("/")
