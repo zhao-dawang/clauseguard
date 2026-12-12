@@ -21,16 +21,6 @@ function safeLocalStorage(): Storage | null {
   return null;
 }
 
-function makeFingerprint(title: string, text: string): string {
-  const normalized = `${title.trim()}::${text.trim().slice(0, 400)}`;
-  let hash = 2166136261;
-  for (let i = 0; i < normalized.length; i += 1) {
-    hash ^= normalized.charCodeAt(i);
-    hash = Math.imul(hash, 16777619);
-  }
-  return `vault_${(hash >>> 0).toString(36)}`;
-}
-
 export function loadContractVault(): SavedContractRecord[] {
   const storage = safeLocalStorage();
   if (!storage) return [];
@@ -78,7 +68,12 @@ export function saveContractToVault(
   sourceText: string,
 ): { record: SavedContractRecord; records: SavedContractRecord[] } {
   const existing = loadContractVault();
-  const id = makeFingerprint(result.contract_title, sourceText);
+  const title = result.contract_title.trim();
+  const text = sourceText.trim();
+  const matching = existing.find(
+    (item) => item.result.contract_title.trim() === title && item.source_text.trim() === text,
+  );
+  const id = matching?.id ?? `vault_${crypto.getRandomValues(new Uint32Array(4)).join("-")}`;
   const record: SavedContractRecord = {
     id,
     saved_at: new Date().toISOString(),

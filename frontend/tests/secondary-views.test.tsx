@@ -203,5 +203,18 @@ describe("ClauseGuard Secondary Views", () => {
     fireEvent.click(screen.getByRole("button", { name: /删除 朝阳区合租合同/ }));
     expect(deleted).toEqual([record.id]);
     expect(loadContractVault()).toHaveLength(0);
+
+    const commonOpening = "第一条 合同约定。".repeat(60);
+    const original = commonOpening + "押金在退租后返还。";
+    const revised = commonOpening + "押金在退租后不返还。";
+    const savedOriginal = saveContractToVault(mockReview, original).record;
+    const savedRevision = saveContractToVault(mockReview, revised).record;
+
+    expect(savedOriginal.id).not.toBe(savedRevision.id);
+    expect(loadContractVault().map((item) => item.source_text)).toEqual([revised, original]);
+
+    const repeated = saveContractToVault(mockReview, " " + original + "\n").record;
+    expect(repeated.id).toBe(savedOriginal.id);
+    expect(loadContractVault()).toHaveLength(2);
   });
 });
