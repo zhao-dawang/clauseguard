@@ -51,14 +51,14 @@ export function HomePage({
               <span>现行中国成文法 · {lawsCount} 条官方逐字核验</span>
             </div>
 
-            <h1 className="font-editorial text-[34px] sm:text-[50px] font-bold leading-[1.2] tracking-tight text-[#1C1917]">
+            <h1 className="font-editorial text-[min(8.5vw,34px)] sm:text-[50px] font-bold leading-[1.2] tracking-tight text-[#1C1917]">
               签字之前，
               <br />
               先看清每一行潜台词。
             </h1>
 
             <p className="text-[15px] sm:text-base leading-[1.85] text-[#57534E] max-w-xl">
-              专为刚出社会的年轻人打造。无论租房、入职、实习还是培训协议，上传文档或直接拍照，逐条标出侵害权益的坑，给出 100% 官方现行法条依据与谈判话术。
+              租房、入职、实习或报名培训前，上传合同或粘贴正文，逐条查看风险提示、可核对的法条原文和修改建议。
             </p>
 
             {/* Primary Editorial Actions */}
@@ -92,9 +92,9 @@ export function HomePage({
               </span>
               <span>
                 <strong className="font-editorial text-sm text-[#1C1917] mr-1">
-                  0% 编造
+                  引用核验
                 </strong>
-                法条白名单硬校验回填原文
+                按核验通过的编号展示法条原文
               </span>
               <span className="inline-flex items-center gap-1">
                 <Camera className="w-3.5 h-3.5 text-[#163A2E]" />

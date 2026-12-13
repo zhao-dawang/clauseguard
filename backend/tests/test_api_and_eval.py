@@ -101,6 +101,7 @@ def test_all_core_rest_and_sse_endpoints():
         },
     ) as stream_resp:
         assert stream_resp.status_code == 200
+        assert stream_resp.headers["cache-control"] == "no-store"
         events: list[tuple[str, dict]] = []
         current_event = "message"
         for line in stream_resp.iter_lines():
