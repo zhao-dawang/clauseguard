@@ -36,17 +36,17 @@ export async function fetchSamples(): Promise<SamplesPayload> {
   return res.json();
 }
 
-export async function fetchLaws(params?: {
-  category?: string;
-  q?: string;
-}): Promise<{ total: number; laws: LawEntry[] }> {
-  const search = new URLSearchParams();
-  if (params?.category && params.category !== "all") search.set("category", params.category);
-  if (params?.q?.trim()) search.set("q", params.q.trim());
-  const qs = search.toString();
-  const res = await fetch(`/api/laws${qs ? `?${qs}` : ""}`);
-  if (!res.ok) throw new Error("加载现行官方成文法库失败。");
-  return res.json();
+import localLaws from "../../../backend/data/laws.json";
+
+export async function fetchLaws(params?: { category?: string; q?: string }) {
+  const category = params?.category;
+  const term = params?.q?.trim().toLowerCase();
+  const laws = localLaws.filter((law) => {
+    if (category && category !== "all" && !law.categories.includes(category)) return false;
+    return !term || [law.law_id, law.law_name, law.article, law.official_text,
+      law.plain_summary, law.scope_note, ...law.risk_patterns].join(" ").toLowerCase().includes(term);
+  });
+  return { total: laws.length, laws: laws as LawEntry[] };
 }
 
 export async function parseDocument(file: File): Promise<ParseResponse> {

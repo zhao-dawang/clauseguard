@@ -13,8 +13,8 @@ interface SiteHeaderProps {
 const NAV_ITEMS: Array<{ id: NavTab; label: string; mobileLabel: string }> = [
   { id: "home", label: "首页", mobileLabel: "首页" },
   { id: "review", label: "审阅台", mobileLabel: "审阅" },
-  { id: "vault", label: "合同夹", mobileLabel: "合同夹" },
-  { id: "diff", label: "版本对比", mobileLabel: "对比" },
+  { id: "vault", label: "合同夹 ↗", mobileLabel: "合同夹 ↗" },
+  { id: "diff", label: "版本对比 ↗", mobileLabel: "对比 ↗" },
   { id: "laws", label: "法规库", mobileLabel: "法规" },
 ];
 
@@ -106,7 +106,7 @@ export function SiteHeader({
               onClick={onOpenImport}
               className="px-4 sm:px-5 py-2 rounded-full bg-[#163A2E] hover:bg-[#1F4D3D] text-white text-xs sm:text-[13px] font-medium tracking-wide transition cursor-pointer shadow-xs"
             >
-              导入合同
+              魔搭审阅 ↗
             </button>
           </div>
         </div>

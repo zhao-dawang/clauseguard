@@ -1,15 +1,11 @@
 import {
   Check,
-  ChevronDown,
   ChevronLeft,
   ChevronRight,
-  ChevronUp,
   Copy,
-  Send,
 } from "lucide-react";
 import { useEffect, useState } from "react";
-import { askFollowUp } from "../lib/api";
-import type { FollowUpResponse, ReviewResult, RiskItem } from "../types/api";
+import type { ReviewResult, RiskItem } from "../types/api";
 
 interface RiskInspectorProps {
   result: ReviewResult;
@@ -24,29 +20,13 @@ export function RiskInspector({
   result,
   selectedClauseId,
   onSelectClause,
-  demoMode,
 }: RiskInspectorProps) {
   const [activeTab, setActiveTab] = useState<InspectorTab>("summary");
   const [copiedId, setCopiedId] = useState<string | null>(null);
-  const [followUpOpen, setFollowUpOpen] = useState(false);
-  const [question, setQuestion] = useState("");
-  const [asking, setAsking] = useState(false);
-  const [followUpAnswer, setFollowUpAnswer] = useState<FollowUpResponse | null>(null);
-  const [followUpError, setFollowUpError] = useState<string | null>(null);
-
-  // Reset contract-specific Q&A and active tab whenever contract switches
-  useEffect(() => {
-    setActiveTab("summary");
-    setFollowUpOpen(false);
-    setQuestion("");
-    setFollowUpAnswer(null);
-    setFollowUpError(null);
-  }, [result]);
-
   // Default back to concise summary view when jumping to another clause
   useEffect(() => {
     setActiveTab("summary");
-  }, [selectedClauseId]);
+  }, [result, selectedClauseId]);
 
   const selectedRiskIndex = result.risks.findIndex((r) => r.clause_id === selectedClauseId);
   const selectedRisk: RiskItem | undefined =
@@ -67,27 +47,6 @@ export function RiskInspector({
       setTimeout(() => setCopiedId(null), 1800);
     } catch {
       // Fallback ignored in headless tests
-    }
-  };
-
-  const handleFollowUp = async () => {
-    if (!question.trim() || asking) return;
-    setAsking(true);
-    setFollowUpError(null);
-    try {
-      const resp = await askFollowUp({
-        question: question.trim(),
-        clauses: result.clauses,
-        risks: result.risks,
-        user_role: result.effective_role,
-        contract_type: result.effective_category,
-        demo_mode: demoMode,
-      });
-      setFollowUpAnswer(resp);
-    } catch (err) {
-      setFollowUpError(err instanceof Error ? err.message : "追问失败，请稍后重试。");
-    } finally {
-      setAsking(false);
     }
   };
 
@@ -365,61 +324,8 @@ export function RiskInspector({
         </div>
       )}
 
-      {/* Minimal Collapsible Follow-Up Q&A */}
-      <div className="pt-3.5 border-t border-[#EAE4D8]">
-        <button
-          type="button"
-          onClick={() => setFollowUpOpen((v) => !v)}
-          className="w-full flex items-center justify-between text-xs text-[#57534E] hover:text-[#163A2E] cursor-pointer"
-        >
-          <span>针对这份合同继续追问</span>
-          {followUpOpen ? <ChevronUp className="w-3.5 h-3.5" /> : <ChevronDown className="w-3.5 h-3.5" />}
-        </button>
-
-        {followUpOpen && (
-          <div className="mt-3 space-y-2.5">
-            <div className="flex gap-2">
-              <input
-                type="text"
-                value={question}
-                onChange={(e) => setQuestion(e.target.value)}
-                onKeyDown={(e) => {
-                  if (e.key === "Enter") void handleFollowUp();
-                }}
-                placeholder="输入你的疑问，如：对方不肯改第3条怎么办？"
-                className="flex-1 min-w-0 rounded-lg border border-[#E6E0D3] bg-white px-3 py-2 text-xs text-[#1C1917] placeholder:text-[#A8A29E] focus:outline-none focus:border-[#163A2E]"
-              />
-              <button
-                type="button"
-                onClick={() => void handleFollowUp()}
-                disabled={asking || !question.trim()}
-                className="px-3 py-2 rounded-lg bg-[#163A2E] text-white text-xs font-medium hover:bg-[#1F4D3D] disabled:opacity-50 inline-flex items-center gap-1 cursor-pointer shrink-0"
-              >
-                <Send className="w-3 h-3" />
-                {asking ? "思考中" : "追问"}
-              </button>
-            </div>
-
-            {followUpError && (
-              <div className="text-xs text-[#B91C1C] leading-relaxed">{followUpError}</div>
-            )}
-
-            {followUpAnswer && (
-              <div className="rounded-xl bg-white border border-[#EAE4D8] p-3 space-y-2 text-xs leading-relaxed text-[#292524]">
-                <p className="whitespace-pre-line">{followUpAnswer.answer}</p>
-                {followUpAnswer.citations.length > 0 && (
-                  <div className="pt-2 border-t border-[#F0ECE3] text-[11px] text-[#163A2E]">
-                    依据：
-                    {followUpAnswer.citations
-                      .map((c) => `${c.law_name}${c.article}`)
-                      .join("、")}
-                  </div>
-                )}
-              </div>
-            )}
-          </div>
-        )}
-      </div>
+      <a href="https://www.modelscope.cn/studios/zyynoah/clauseguard" target="_blank" rel="noopener noreferrer"
+        className="pt-3 text-xs font-medium underline">前往魔搭在线追问 ↗</a>
 
       {/* Quiet Single-Line Legal Boundary */}
       <footer className="pt-3 border-t border-[#EAE4D8] text-[11px] leading-relaxed text-[#8C857B]">

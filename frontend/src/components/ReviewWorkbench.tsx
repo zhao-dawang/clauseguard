@@ -2,7 +2,7 @@ import { AlertCircle, Download, FileText, Loader2, Upload } from "lucide-react";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { streamReview } from "../lib/api";
 import type { SavedContractRecord } from "../lib/contract-vault";
-import { downloadDocxReport, downloadMarkdownReport } from "../lib/export-report";
+import { downloadMarkdownReport } from "../lib/export-report";
 import type {
   ContractCategory,
   ReviewResult,
@@ -68,7 +68,7 @@ export function ReviewWorkbench({
   const [mobilePane, setMobilePane] = useState<"paper" | "inspector">("paper");
 
   const [loading, setLoading] = useState(false);
-  const [exportingWord, setExportingWord] = useState(false);
+  const exportingWord = false;
   const [stageMessage, setStageMessage] = useState<string>("");
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const [lastSubmission, setLastSubmission] = useState<PendingSubmission | null>(null);
@@ -216,19 +216,6 @@ export function ReviewWorkbench({
     }
   };
 
-  const handleExportWord = async () => {
-    if (!result || exportingWord) return;
-    setExportingWord(true);
-    setErrorMsg(null);
-    try {
-      await downloadDocxReport(result.contract_title, result);
-    } catch (err) {
-      setErrorMsg(err instanceof Error ? err.message : "导出 Word 批注文档失败，请稍后重试。");
-    } finally {
-      setExportingWord(false);
-    }
-  };
-
   const handleSelectClause = (clauseId: string) => {
     setSelectedClauseId(clauseId);
     if (window.innerWidth < 1024 && risksByClause[clauseId]) {
@@ -282,14 +269,14 @@ export function ReviewWorkbench({
             className="text-[#163A2E] font-medium hover:underline inline-flex items-center gap-1 cursor-pointer"
           >
             <Upload className="w-3.5 h-3.5" />
-            更换文档 / 拍照
+            魔搭审阅 ↗
           </button>
           {result && (
             <>
               <button
                 type="button"
                 disabled={exportingWord}
-                onClick={() => void handleExportWord()}
+                onClick={onOpenImport}
                 className="text-[#1C1917] hover:text-[#163A2E] disabled:opacity-50 inline-flex items-center gap-1 cursor-pointer"
               >
                 {exportingWord ? (
@@ -297,7 +284,7 @@ export function ReviewWorkbench({
                 ) : (
                   <FileText className="w-3.5 h-3.5" />
                 )}
-                导出 Word
+                魔搭导出 Word ↗
               </button>
               <button
                 type="button"

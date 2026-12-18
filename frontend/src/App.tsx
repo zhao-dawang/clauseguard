@@ -1,173 +1,49 @@
-import { useEffect, useState } from "react";
-import { ContractVaultView } from "./components/ContractVaultView";
-import { DiffView } from "./components/DiffView";
+import { useState } from "react";
 import { HomePage } from "./components/HomePage";
-import { ImportModal } from "./components/ImportModal";
 import { LawsView } from "./components/LawsView";
-import { ReviewWorkbench, type PendingSubmission } from "./components/ReviewWorkbench";
+import { ReviewWorkbench } from "./components/ReviewWorkbench";
 import { SiteFooter } from "./components/SiteFooter";
 import { SiteHeader } from "./components/SiteHeader";
-import { fetchHealth, fetchSamples } from "./lib/api";
-import {
-  clearContractVault,
-  loadContractVault,
-  removeContractFromVault,
-  saveContractToVault,
-  type SavedContractRecord,
-} from "./lib/contract-vault";
-import type { DiffSample, HealthInfo, NavTab, ReviewResult, SampleContract } from "./types/api";
+import type { NavTab, SampleContract } from "./types/api";
+import data from "./samples.json";
+import laws from "../../backend/data/laws.json";
+
+const samples = data.contracts as SampleContract[];
+
+function openStudio() {
+  window.open("https://www.modelscope.cn/studios/zyynoah/clauseguard", "_blank", "noopener,noreferrer");
+}
 
 export default function App() {
   const [activeTab, setActiveTab] = useState<NavTab>("home");
-  const [health, setHealth] = useState<HealthInfo | null>(null);
-  const [samples, setSamples] = useState<SampleContract[]>([]);
-  const [diffSample, setDiffSample] = useState<DiffSample | null>(null);
-  const [demoMode, setDemoMode] = useState<boolean>(true);
-  const [bootError, setBootError] = useState<string | null>(null);
-
-  const [vaultRecords, setVaultRecords] = useState<SavedContractRecord[]>(() =>
-    loadContractVault(),
-  );
-  const [importOpen, setImportOpen] = useState(false);
   const [requestedSampleId, setRequestedSampleId] = useState<string | null>(null);
-  const [requestedVaultRecord, setRequestedVaultRecord] =
-    useState<SavedContractRecord | null>(null);
-  const [pendingSubmission, setPendingSubmission] = useState<PendingSubmission | null>(null);
 
-  useEffect(() => {
-    let active = true;
-    Promise.all([fetchHealth(), fetchSamples()])
-      .then(([healthData, samplesData]) => {
-        if (!active) return;
-        setHealth(healthData);
-        setSamples(samplesData.contracts);
-        setDiffSample(samplesData.diff_sample);
-        setDemoMode(healthData.mode !== "online_ready");
-      })
-      .catch((err) => {
-        if (!active) return;
-        setBootError(err instanceof Error ? err.message : "初始化服务失败");
-      });
-    return () => {
-      active = false;
-    };
-  }, []);
+  const selectTab = (tab: NavTab) => {
+    if (tab === "vault" || tab === "diff") return openStudio();
+    setActiveTab(tab);
+    window.scrollTo({ top: 0 });
+  };
 
   const handleOpenSample = (sampleId: string) => {
-    setRequestedVaultRecord(null);
     setRequestedSampleId(sampleId);
     setActiveTab("review");
     window.scrollTo?.({ top: 0, behavior: "smooth" });
   };
 
-  const handleOpenVaultRecord = (record: SavedContractRecord) => {
-    setRequestedSampleId(null);
-    setRequestedVaultRecord(record);
-    setActiveTab("review");
-    window.scrollTo?.({ top: 0, behavior: "smooth" });
-  };
-
-  const handleImportSubmit = (payload: PendingSubmission) => {
-    setRequestedVaultRecord(null);
-    setPendingSubmission(payload);
-    setActiveTab("review");
-    window.scrollTo?.({ top: 0, behavior: "smooth" });
-  };
-
-  const handleSavedToVault = (result: ReviewResult, sourceText: string) => {
-    const { records } = saveContractToVault(result, sourceText);
-    setVaultRecords(records);
-  };
-
-  const handleDeleteVaultRecord = (id: string) => {
-    setVaultRecords(removeContractFromVault(id));
-    if (requestedVaultRecord?.id === id) {
-      setRequestedVaultRecord(null);
-    }
-  };
-
-  const handleClearVault = () => {
-    setVaultRecords(clearContractVault());
-    setRequestedVaultRecord(null);
-  };
-
   return (
-    <div
-      className="min-h-screen flex flex-col"
-      style={{ backgroundColor: "var(--paper-canvas)" }}
-    >
-      <SiteHeader
-        activeTab={activeTab}
-        onSelect={(tab) => {
-          setActiveTab(tab);
-          window.scrollTo?.({ top: 0, behavior: "smooth" });
-        }}
-        onOpenImport={() => setImportOpen(true)}
-        vaultCount={vaultRecords.length}
-        health={health}
-        demoMode={demoMode}
-        onToggleDemoMode={setDemoMode}
-      />
-
-      {bootError ? (
-        <main className="flex-1 flex items-center justify-center p-6">
-          <div className="editorial-sheet rounded-2xl p-6 max-w-md text-center space-y-2">
-            <h2 className="font-editorial text-lg font-bold text-[#B91C1C]">
-              暂未连接到后端服务
-            </h2>
-            <p className="text-xs text-[#57534E] leading-relaxed">{bootError}</p>
-          </div>
-        </main>
-      ) : activeTab === "home" ? (
-        <HomePage
-          samples={samples}
-          lawsCount={health?.laws_count ?? 40}
-          onOpenImport={() => setImportOpen(true)}
-          onOpenSample={handleOpenSample}
-        />
+    <div className="min-h-screen flex flex-col bg-[var(--paper-canvas)]">
+      <SiteHeader activeTab={activeTab} onSelect={selectTab} onOpenImport={openStudio}
+        vaultCount={0} health={null} demoMode={true} onToggleDemoMode={openStudio} />
+      {activeTab === "home" ? (
+        <HomePage samples={samples} lawsCount={laws.length} onOpenImport={openStudio}
+          onOpenSample={handleOpenSample} />
       ) : activeTab === "review" ? (
-        <ReviewWorkbench
-          samples={samples}
-          initialSampleId={requestedSampleId}
-          initialVaultRecord={requestedVaultRecord}
-          pendingSubmission={pendingSubmission}
-          onConsumePending={() => setPendingSubmission(null)}
-          onSavedToVault={handleSavedToVault}
-          vaultCount={vaultRecords.length}
-          onOpenVault={() => setActiveTab("vault")}
-          demoMode={demoMode}
-          onToggleDemoMode={setDemoMode}
-          onOpenImport={() => setImportOpen(true)}
-        />
-      ) : activeTab === "vault" ? (
-        <ContractVaultView
-          records={vaultRecords}
-          onOpenRecord={handleOpenVaultRecord}
-          onDeleteRecord={handleDeleteVaultRecord}
-          onClearAll={handleClearVault}
-          onOpenImport={() => setImportOpen(true)}
-          onOpenSample={() => handleOpenSample(samples[0]?.sample_id || "rental_trap")}
-        />
-      ) : activeTab === "diff" ? (
-        <DiffView diffSample={diffSample} demoMode={demoMode} />
+        <ReviewWorkbench samples={samples} initialSampleId={requestedSampleId}
+          demoMode={true} onToggleDemoMode={openStudio} onOpenImport={openStudio} />
       ) : (
         <LawsView />
       )}
-
-      <SiteFooter
-        onSelect={(tab) => {
-          setActiveTab(tab);
-          window.scrollTo?.({ top: 0, behavior: "smooth" });
-        }}
-        lawsCount={health?.laws_count ?? 40}
-      />
-
-      <ImportModal
-        open={importOpen}
-        demoMode={demoMode}
-        onClose={() => setImportOpen(false)}
-        onSubmit={handleImportSubmit}
-      />
+      <SiteFooter onSelect={selectTab} lawsCount={laws.length} />
     </div>
   );
 }
