@@ -1,3 +1,4 @@
+import { isPages } from "../lib/pages";
 import { ArrowRight, Camera, ShieldCheck, Upload } from "lucide-react";
 import type { SampleContract } from "../types/api";
 
@@ -69,7 +70,7 @@ export function HomePage({
                 className="px-6 py-3 rounded-full bg-[#163A2E] hover:bg-[#1F4D3D] text-white text-sm font-medium inline-flex items-center gap-2 shadow-sm transition cursor-pointer"
               >
                 <Upload className="w-4 h-4" />
-                <span>上传文档 / 拍照审阅</span>
+                <span>{isPages ? "前往魔搭审阅合同 ↗" : "上传文档 / 拍照审阅"}</span>
               </button>
 
               <button

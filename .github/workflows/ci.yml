@@ -1,6 +1,7 @@
 name: CI Quality Gate
 
 on:
+  workflow_dispatch:
   push:
     branches: [main, feat/*]
   pull_request:
@@ -46,3 +47,52 @@ jobs:
         run: pnpm test
       - name: Production Vite build
         run: pnpm build
+      - name: Build static site
+        run: pnpm exec vite build --mode pages --base /clauseguard/
+      - uses: astral-sh/setup-uv@v5
+        with:
+          python-version: "3.13"
+      - name: Generate sample reviews from the current corpus
+        working-directory: backend
+        run: |
+          uv run --frozen python - <<'PY'
+          import json
+          from pathlib import Path
+          from app.llm.demo_fallback import load_samples
+          from app.rag.corpus import load_default_corpus
+
+          samples = load_samples(load_default_corpus())
+          assert samples["contracts"]
+          Path("../frontend/dist/samples.json").write_text(
+              json.dumps(samples, ensure_ascii=False), encoding="utf-8"
+          )
+          PY
+      - uses: actions/upload-pages-artifact@v5
+        if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
+        with:
+          path: frontend/dist
+          retention-days: 1
+
+  deploy-pages:
+    if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
+    needs: [backend-tests, frontend-checks]
+    runs-on: ubuntu-latest
+    concurrency: github-pages
+    permissions:
+      contents: read
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - name: Check that this is still the latest main commit
+        id: revision
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          current=$(gh api "repos/$GITHUB_REPOSITORY/commits/main" --jq .sha)
+          echo "current=$current" >> "$GITHUB_OUTPUT"
+      - uses: actions/deploy-pages@v5
+        id: deployment
+        if: steps.revision.outputs.current == github.sha

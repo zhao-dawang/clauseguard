@@ -81,3 +81,9 @@ docker run -p 7860:7860 -e AI_API_KEY=your_key clauseguard
 ```
 
 > 说明：本工具仅提供基于现行成文法的辅助初审参考，不替代执业律师意见。遇到实际纠纷可免费拨打 12348（公共法律服务）、12333（劳动保障）或 12315（消费者维权）。
+
+## GitHub Pages 静态版
+
+公开入口 https://zhao-dawang.github.io/clauseguard/ 。推送到 main 后，GitHub Actions 运行测试并构建完整版与静态版，通过后发布静态产物。也可在 Actions 中选择 main 手动重跑。旧 static-frontend 和 gh-pages 分支仅保留历史版本。
+
+静态构建从 frontend 运行 pnpm exec vite build --mode pages --base /clauseguard/，再按工作流用后端 load_samples 生成 dist/samples.json。法规和演示样例随 main 一起更新。在线功能跳转魔搭原站。

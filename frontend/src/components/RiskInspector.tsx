@@ -1,3 +1,4 @@
+import { isPages, openStudio } from "../lib/pages";
 import {
   Check,
   ChevronDown,
@@ -369,10 +370,10 @@ export function RiskInspector({
       <div className="pt-3.5 border-t border-[#EAE4D8]">
         <button
           type="button"
-          onClick={() => setFollowUpOpen((v) => !v)}
+          onClick={isPages ? openStudio : () => setFollowUpOpen((v) => !v)}
           className="w-full flex items-center justify-between text-xs text-[#57534E] hover:text-[#163A2E] cursor-pointer"
         >
-          <span>针对这份合同继续追问</span>
+          <span>{isPages ? "前往魔搭在线追问 ↗" : "针对这份合同继续追问"}</span>
           {followUpOpen ? <ChevronUp className="w-3.5 h-3.5" /> : <ChevronDown className="w-3.5 h-3.5" />}
         </button>
 

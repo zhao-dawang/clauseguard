@@ -1,3 +1,5 @@
+import { isPages } from "./pages";
+import laws from "../../../backend/data/laws.json";
 import type {
   ClauseItem,
   ContractCategory,
@@ -25,13 +27,14 @@ async function extractErrorDetail(res: Response, fallback: string): Promise<stri
 }
 
 export async function fetchHealth(): Promise<HealthInfo> {
+  if (isPages) return { status: "ok", mode: "demo_only", laws_count: laws.length, retrieval_engine: "local" };
   const res = await fetch("/api/health");
   if (!res.ok) throw new Error("无法连接审阅服务，请确认后端已启动。");
   return res.json();
 }
 
 export async function fetchSamples(): Promise<SamplesPayload> {
-  const res = await fetch("/api/samples");
+  const res = await fetch(isPages ? import.meta.env.BASE_URL + "samples.json" : "/api/samples");
   if (!res.ok) throw new Error("加载预置样例失败。");
   return res.json();
 }
@@ -40,6 +43,16 @@ export async function fetchLaws(params?: {
   category?: string;
   q?: string;
 }): Promise<{ total: number; laws: LawEntry[] }> {
+  if (isPages) {
+    const category = params?.category;
+    const term = params?.q?.trim().toLowerCase();
+    const matches = laws.filter((law) => {
+      if (category && category !== "all" && !law.categories.includes(category)) return false;
+      return !term || [law.law_id, law.law_name, law.article, law.official_text,
+        law.plain_summary, law.scope_note, ...law.risk_patterns].join(" ").toLowerCase().includes(term);
+    });
+    return { total: matches.length, laws: matches as LawEntry[] };
+  }
   const search = new URLSearchParams();
   if (params?.category && params.category !== "all") search.set("category", params.category);
   if (params?.q?.trim()) search.set("q", params.q.trim());

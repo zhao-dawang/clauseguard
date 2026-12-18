@@ -1,3 +1,4 @@
+import { isPages } from "../lib/pages";
 import { AlertCircle, Download, FileText, Loader2, Upload } from "lucide-react";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { streamReview } from "../lib/api";
@@ -282,14 +283,14 @@ export function ReviewWorkbench({
             className="text-[#163A2E] font-medium hover:underline inline-flex items-center gap-1 cursor-pointer"
           >
             <Upload className="w-3.5 h-3.5" />
-            更换文档 / 拍照
+            {isPages ? "魔搭审阅 ↗" : "更换文档 / 拍照"}
           </button>
           {result && (
             <>
               <button
                 type="button"
                 disabled={exportingWord}
-                onClick={() => void handleExportWord()}
+                onClick={isPages ? onOpenImport : () => void handleExportWord()}
                 className="text-[#1C1917] hover:text-[#163A2E] disabled:opacity-50 inline-flex items-center gap-1 cursor-pointer"
               >
                 {exportingWord ? (
@@ -297,7 +298,7 @@ export function ReviewWorkbench({
                 ) : (
                   <FileText className="w-3.5 h-3.5" />
                 )}
-                导出 Word
+                {isPages ? "魔搭导出 Word ↗" : "导出 Word"}
               </button>
               <button
                 type="button"

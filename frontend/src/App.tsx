@@ -1,3 +1,4 @@
+import { isPages, openStudio } from "./lib/pages";
 import { useEffect, useState } from "react";
 import { ContractVaultView } from "./components/ContractVaultView";
 import { DiffView } from "./components/DiffView";
@@ -53,6 +54,13 @@ export default function App() {
     };
   }, []);
 
+  const openImport = isPages ? openStudio : () => setImportOpen(true);
+  const selectTab = (tab: NavTab) => {
+    if (isPages && (tab === "diff" || tab === "vault")) return openStudio();
+    setActiveTab(tab);
+    window.scrollTo?.({ top: 0, behavior: "smooth" });
+  };
+
   const handleOpenSample = (sampleId: string) => {
     setRequestedVaultRecord(null);
     setRequestedSampleId(sampleId);
@@ -98,11 +106,8 @@ export default function App() {
     >
       <SiteHeader
         activeTab={activeTab}
-        onSelect={(tab) => {
-          setActiveTab(tab);
-          window.scrollTo?.({ top: 0, behavior: "smooth" });
-        }}
-        onOpenImport={() => setImportOpen(true)}
+        onSelect={selectTab}
+        onOpenImport={openImport}
         vaultCount={vaultRecords.length}
         health={health}
         demoMode={demoMode}
@@ -122,7 +127,7 @@ export default function App() {
         <HomePage
           samples={samples}
           lawsCount={health?.laws_count ?? 40}
-          onOpenImport={() => setImportOpen(true)}
+          onOpenImport={openImport}
           onOpenSample={handleOpenSample}
         />
       ) : activeTab === "review" ? (
@@ -137,7 +142,7 @@ export default function App() {
           onOpenVault={() => setActiveTab("vault")}
           demoMode={demoMode}
           onToggleDemoMode={setDemoMode}
-          onOpenImport={() => setImportOpen(true)}
+          onOpenImport={openImport}
         />
       ) : activeTab === "vault" ? (
         <ContractVaultView
@@ -145,7 +150,7 @@ export default function App() {
           onOpenRecord={handleOpenVaultRecord}
           onDeleteRecord={handleDeleteVaultRecord}
           onClearAll={handleClearVault}
-          onOpenImport={() => setImportOpen(true)}
+          onOpenImport={openImport}
           onOpenSample={() => handleOpenSample(samples[0]?.sample_id || "rental_trap")}
         />
       ) : activeTab === "diff" ? (
@@ -155,10 +160,7 @@ export default function App() {
       )}
 
       <SiteFooter
-        onSelect={(tab) => {
-          setActiveTab(tab);
-          window.scrollTo?.({ top: 0, behavior: "smooth" });
-        }}
+        onSelect={selectTab}
         lawsCount={health?.laws_count ?? 40}
       />
 
