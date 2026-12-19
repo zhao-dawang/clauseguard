@@ -1,3 +1,4 @@
+import { PenTool } from "lucide-react";
 import { isPages } from "../lib/pages";
 import type { HealthInfo, NavTab } from "../types/api";
 
@@ -42,8 +43,9 @@ export function SiteHeader({
           <button
             type="button"
             onClick={() => onSelect("home")}
-            className="flex items-baseline gap-2.5 cursor-pointer group shrink-0"
+            className="flex items-center gap-2 cursor-pointer group shrink-0"
           >
+            <PenTool className="signature-mark" aria-hidden="true" />
             <span className="font-editorial text-xl sm:text-2xl font-bold tracking-wider text-[#163A2E] transition group-hover:opacity-80">
               明签
             </span>

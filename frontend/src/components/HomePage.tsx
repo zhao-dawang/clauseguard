@@ -1,5 +1,5 @@
 import { isPages } from "../lib/pages";
-import { ArrowRight, Camera, ShieldCheck, Upload } from "lucide-react";
+import { ArrowRight, Camera, ShieldCheck, Upload, House, BriefcaseBusiness, GraduationCap } from "lucide-react";
 import type { SampleContract } from "../types/api";
 
 interface HomePageProps {
@@ -11,24 +11,24 @@ interface HomePageProps {
 
 const SCENARIO_META = [
   {
-    num: "01",
+    icon: House,
     sampleId: "rental_trap",
     title: "租房避坑",
     summary: "识破阳台隔断、提灯定损扣押金、大修转嫁、擅自入室与暴力换锁清场。",
     cta: "体验租房样例",
   },
   {
-    num: "02",
+    icon: BriefcaseBusiness,
     sampleId: "employment_offer_trap",
     title: "毕业入职与竞业",
     summary: "揪出试用期超限、薪资打折、自愿放弃社保无效、扣押证件与全行业竞业。",
     cta: "体验入职样例",
   },
   {
-    num: "03",
+    icon: GraduationCap,
     sampleId: "intern_training_trap",
     title: "在校实习与培训贷",
-    summary: "代码层隔离正式劳动法，依《民法典》与消保新规识破生死免责与培训贷。",
+    summary: "看清实习协议里的免责条款，核对培训费用和退费条件。",
     cta: "体验实习样例",
   },
 ];
@@ -42,7 +42,7 @@ export function HomePage({
   const defaultRentalId = samples[0]?.sample_id || "rental_trap";
 
   return (
-    <main className="flex-1 w-full">
+    <main className="legal-home flex-1 w-full">
       <div className="max-w-6xl mx-auto px-4 sm:px-8 pt-10 pb-16 sm:pt-20 sm:pb-24">
         {/* Asymmetric Editorial Magazine Hero */}
         <section className="grid grid-cols-1 lg:grid-cols-12 gap-10 lg:gap-14 items-center">
@@ -55,7 +55,7 @@ export function HomePage({
             <h1 className="font-editorial text-[min(8.5vw,34px)] sm:text-[50px] font-bold leading-[1.2] tracking-tight text-[#1C1917]">
               签字之前，
               <br />
-              先看清每一行潜台词。
+              <span className="ink-underline">先看清每一行潜台词。</span>
             </h1>
 
             <p className="text-[15px] sm:text-base leading-[1.85] text-[#57534E] max-w-xl">
@@ -67,7 +67,7 @@ export function HomePage({
               <button
                 type="button"
                 onClick={onOpenImport}
-                className="px-6 py-3 rounded-full bg-[#163A2E] hover:bg-[#1F4D3D] text-white text-sm font-medium inline-flex items-center gap-2 shadow-sm transition cursor-pointer"
+                className="review-action px-6 py-3 rounded-full bg-[#163A2E] hover:bg-[#1F4D3D] text-white text-sm font-medium inline-flex items-center gap-2 shadow-sm transition cursor-pointer"
               >
                 <Upload className="w-4 h-4" />
                 <span>{isPages ? "前往魔搭审阅合同 ↗" : "上传文档 / 拍照审阅"}</span>
@@ -105,7 +105,7 @@ export function HomePage({
           </div>
 
           {/* Right Editorial Contract Showcase Card */}
-          <div className="lg:col-span-5">
+          <div className="paper-stack lg:col-span-5">
             <div
               role="button"
               tabIndex={0}
@@ -116,11 +116,11 @@ export function HomePage({
                   onOpenSample(defaultRentalId);
                 }
               }}
-              className="group relative rounded-2xl border border-[#DFD8C8] bg-white p-6 sm:p-7 shadow-[0_24px_60px_-24px_rgba(22,58,46,0.22)] transition hover:-translate-y-0.5 cursor-pointer"
+              className="contract-sample group relative rounded-2xl border border-[#DFD8C8] bg-white p-6 sm:p-7 shadow-[0_24px_60px_-24px_rgba(22,58,46,0.22)] transition hover:-translate-y-0.5 cursor-pointer"
             >
               <div className="flex items-center justify-between pb-3.5 border-b border-[#EFEAE0]">
                 <span className="font-editorial text-sm font-bold text-[#1C1917]">
-                  房屋租赁合同 · 第三条
+                  房屋租赁合同 · 第二条
                 </span>
                 <span className="text-[11px] font-semibold px-2 py-0.5 rounded bg-[#FEF2F2] text-[#B91C1C]">
                   高危条款
@@ -129,16 +129,16 @@ export function HomePage({
 
               <div className="py-5 space-y-3 text-sm leading-[1.9] text-[#44403C]">
                 <p>
-                  乙方须缴纳押金 2600 元。退房时房屋墙面、家电须恢复全新原状，否则
-                  <span className="bg-[#FEE2E2]/80 text-[#991B1B] border-b-2 border-[#B91C1C] px-0.5 font-medium">
-                    甲方有权无条件没收全部押金，并另行赔偿 3 个月租金
+                  乙方须缴纳押金 2600 元。退租时房屋墙面、家电须恢复全新原状，否则
+                  <span className="risk-mark">
+                    甲方有权无条件没收全部押金，乙方提前退租另赔三个月租金
                   </span>
-                  作为违约金。
+                  。
                 </p>
               </div>
 
               {/* Official Grounded Verification Seal */}
-              <div className="rounded-xl bg-[#F5F1E7] border border-[#E5DFD2] p-4 space-y-1.5">
+              <div className="law-note rounded-xl bg-[#F5F1E7] border border-[#E5DFD2] p-4 space-y-1.5">
                 <div className="flex items-center justify-between gap-2 text-xs">
                   <span className="font-semibold text-[#163A2E]">
                     ✓ 官方现行核验 · 《住房租赁条例》第十条
@@ -165,13 +165,13 @@ export function HomePage({
         >
           {SCENARIO_META.map((item) => (
             <button
-              key={item.num}
+              key={item.sampleId}
               type="button"
               onClick={() => onOpenSample(item.sampleId)}
-              className="group text-left space-y-2.5 cursor-pointer"
+              className="scenario group text-left space-y-2.5 cursor-pointer"
             >
               <div className="font-editorial text-xs tracking-widest text-[#8C857B]">
-                {item.num}
+                <item.icon size={23} aria-hidden="true" />
               </div>
               <h2 className="font-editorial text-lg font-bold text-[#1C1917] group-hover:text-[#163A2E] transition">
                 {item.title}
