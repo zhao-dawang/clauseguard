@@ -48,6 +48,12 @@ export function ContractVaultView({
   const [exportingId, setExportingId] = useState<string | null>(null);
   const [exportError, setExportError] = useState<string | null>(null);
 
+  const [writeError, setWriteError] = useState<string | null>(null);
+  const changeRecords = (operation: () => void) => {
+    try { operation(); setWriteError(null); }
+    catch { setWriteError("未能更新合同夹，原记录未删除。请检查浏览器存储设置后重试。"); }
+  };
+
   const handleExportWord = async (record: SavedContractRecord) => {
     if (exportingId) return;
     setExportingId(record.id);
@@ -82,7 +88,7 @@ export function ContractVaultView({
                 <button
                   type="button"
                   onClick={() => {
-                    onClearAll();
+                    changeRecords(onClearAll);
                     setConfirmClear(false);
                   }}
                   className="font-semibold underline cursor-pointer"
@@ -119,6 +125,7 @@ export function ContractVaultView({
         </div>
       </div>
 
+      {writeError && <p role="alert" className="text-sm text-[#991B1B]">{writeError}</p>}
       {exportError && (
         <div
           role="alert"
@@ -236,7 +243,7 @@ export function ContractVaultView({
                   <button
                     type="button"
                     aria-label={`删除 ${result.contract_title}`}
-                    onClick={() => onDeleteRecord(record.id)}
+                    onClick={() => changeRecords(() => onDeleteRecord(record.id))}
                     className="text-[#A8A29E] hover:text-[#B91C1C] transition cursor-pointer"
                   >
                     <Trash2 className="w-3.5 h-3.5" />

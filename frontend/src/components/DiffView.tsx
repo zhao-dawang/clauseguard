@@ -26,13 +26,34 @@ export function DiffView({ diffSample, demoMode }: DiffViewProps) {
   const oldFileRef = useRef<HTMLInputElement | null>(null);
   const newFileRef = useRef<HTMLInputElement | null>(null);
 
+  const request = useRef<AbortController | null>(null);
+  const parseSeq = useRef({ old: 0, new: 0 });
+  const invalidate = () => {
+    request.current?.abort();
+    setLoading(false);
+    setResult(null);
+    setError(null);
+  };
+  const editText = (side: "old" | "new", value: string) => {
+    parseSeq.current[side]++;
+    invalidate();
+    (side === "old" ? setOldText : setNewText)(value);
+  };
+  useEffect(() => () => {
+    request.current?.abort();
+    parseSeq.current.old++;
+    parseSeq.current.new++;
+  }, []);
+
   const executeDiff = async (o: string, n: string, roleOverride?: UserRole) => {
+    invalidate();
     if (!o.trim() || !n.trim()) {
       setError("请同时提供旧版和新版两份合同文本。");
       return;
     }
+    const controller = new AbortController();
+    request.current = controller;
     setLoading(true);
-    setError(null);
     const isPresetUnchanged = Boolean(
       diffSample && o === diffSample.old_text && n === diffSample.new_text,
     );
@@ -53,12 +74,12 @@ export function DiffView({ diffSample, demoMode }: DiffViewProps) {
         contract_type: reqCategory,
         user_role: reqRole,
         demo_mode: demoMode,
-      });
-      setResult(res);
+      }, controller.signal);
+      if (!controller.signal.aborted) setResult(res);
     } catch (err) {
-      setError(err instanceof Error ? err.message : "合同对比失败，请稍后重试。");
+      if (!controller.signal.aborted) setError(err instanceof Error ? err.message : "合同对比失败，请稍后重试。");
     } finally {
-      setLoading(false);
+      if (!controller.signal.aborted) setLoading(false);
     }
   };
 
@@ -72,12 +93,15 @@ export function DiffView({ diffSample, demoMode }: DiffViewProps) {
   }, [diffSample]);
 
   const handleFileUpload = async (file: File, target: "old" | "new") => {
+    const seq = ++parseSeq.current[target];
     try {
       const parsed = await parseDocument(file);
+      if (seq !== parseSeq.current[target]) return;
+      invalidate();
       if (target === "old") setOldText(parsed.text);
       else setNewText(parsed.text);
     } catch (err) {
-      setError(err instanceof Error ? err.message : "解析文件失败。");
+      if (seq === parseSeq.current[target]) setError(err instanceof Error ? err.message : "解析文件失败。");
     }
   };
 
@@ -100,7 +124,7 @@ export function DiffView({ diffSample, demoMode }: DiffViewProps) {
               <button
                 key={opt.id}
                 type="button"
-                onClick={() => setSelectedRole(opt.id)}
+                onClick={() => { if (opt.id !== selectedRole) { invalidate(); setSelectedRole(opt.id); } }}
                 className={`px-2.5 py-1.5 rounded-lg border transition cursor-pointer ${
                   selectedRole === opt.id
                     ? "bg-[#163A2E] text-white border-[#163A2E] font-medium"
@@ -150,7 +174,7 @@ export function DiffView({ diffSample, demoMode }: DiffViewProps) {
           <textarea
             rows={6}
             value={oldText}
-            onChange={(e) => setOldText(e.target.value)}
+            onChange={(e) => editText("old", e.target.value)}
             placeholder="粘贴初版合同条款..."
             className="w-full rounded-xl border border-[#E6E0D3] bg-[#FBF9F5] p-3 text-xs leading-relaxed text-[#1C1917] focus:outline-none focus:border-[#163A2E]"
           />
@@ -181,7 +205,7 @@ export function DiffView({ diffSample, demoMode }: DiffViewProps) {
           <textarea
             rows={6}
             value={newText}
-            onChange={(e) => setNewText(e.target.value)}
+            onChange={(e) => editText("new", e.target.value)}
             placeholder="粘贴对方修改后的合同条款..."
             className="w-full rounded-xl border border-[#E6E0D3] bg-[#FBF9F5] p-3 text-xs leading-relaxed text-[#1C1917] focus:outline-none focus:border-[#163A2E]"
           />

@@ -10,6 +10,7 @@ import { SiteFooter } from "./components/SiteFooter";
 import { SiteHeader } from "./components/SiteHeader";
 import { fetchHealth, fetchSamples } from "./lib/api";
 import {
+  VAULT_STORAGE_KEY,
   clearContractVault,
   loadContractVault,
   removeContractFromVault,
@@ -29,6 +30,17 @@ export default function App() {
   const [vaultRecords, setVaultRecords] = useState<SavedContractRecord[]>(() =>
     loadContractVault(),
   );
+  // The browser sends storage events to the other tabs, not the tab that wrote.
+  useEffect(() => {
+    const syncVault = (event: StorageEvent) => {
+      if (event.storageArea === window.localStorage && (event.key === VAULT_STORAGE_KEY || event.key === null)) {
+        setVaultRecords(loadContractVault());
+      }
+    };
+    window.addEventListener("storage", syncVault);
+    return () => window.removeEventListener("storage", syncVault);
+  }, []);
+
   const [importOpen, setImportOpen] = useState(false);
   const [requestedSampleId, setRequestedSampleId] = useState<string | null>(null);
   const [requestedVaultRecord, setRequestedVaultRecord] =
@@ -76,6 +88,7 @@ export default function App() {
   };
 
   const handleImportSubmit = (payload: PendingSubmission) => {
+    setRequestedSampleId(null);
     setRequestedVaultRecord(null);
     setPendingSubmission(payload);
     setActiveTab("review");

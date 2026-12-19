@@ -74,6 +74,7 @@ export function ReviewWorkbench({
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const [lastSubmission, setLastSubmission] = useState<PendingSubmission | null>(null);
 
+  const [storageWarning, setStorageWarning] = useState(false);
   const abortRef = useRef<AbortController | null>(null);
   const seqRef = useRef<number>(0);
 
@@ -88,6 +89,8 @@ export function ReviewWorkbench({
   const applySample = (found: SampleContract) => {
     cancelInFlight();
     setErrorMsg(null);
+    setStorageWarning(false);
+    setLastSubmission(null);
     setActiveSampleId(found.sample_id);
     setResult(found.preset_review);
     setOnlyRisky(false);
@@ -101,6 +104,8 @@ export function ReviewWorkbench({
     if (!initialVaultRecord || pendingSubmission) return;
     cancelInFlight();
     setErrorMsg(null);
+    setStorageWarning(false);
+    setLastSubmission(null);
     setActiveSampleId("custom");
     setResult(initialVaultRecord.result);
     setOnlyRisky(false);
@@ -123,7 +128,7 @@ export function ReviewWorkbench({
         return;
       }
     }
-    if (!result) {
+    if (!result && activeSampleId !== "custom") {
       applySample(samples[0]);
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -135,6 +140,9 @@ export function ReviewWorkbench({
     abortRef.current = controller;
     const reqSeq = ++seqRef.current;
 
+    setResult(null);
+    setSelectedClauseId(null);
+    setStorageWarning(false);
     setLastSubmission(payload);
     setActiveSampleId("custom");
     setLoading(true);
@@ -161,7 +169,8 @@ export function ReviewWorkbench({
       );
       if (seqRef.current !== reqSeq) return;
       setResult(reviewRes);
-      onSavedToVault?.(reviewRes, payload.text);
+      try { onSavedToVault?.(reviewRes, payload.text); }
+      catch { setStorageWarning(true); }
       setSelectedClauseId(
         reviewRes.risks[0]?.clause_id || reviewRes.clauses[0]?.clause_id || null,
       );
@@ -194,6 +203,7 @@ export function ReviewWorkbench({
 
   useEffect(() => {
     return () => {
+      seqRef.current += 1;
       abortRef.current?.abort();
     };
   }, []);
@@ -262,7 +272,7 @@ export function ReviewWorkbench({
           })}
           {activeSampleId === "custom" && (
             <span className="text-[#163A2E] font-semibold border-b border-[#163A2E] pb-0.5">
-              我的合同（已存本地）
+              {result ? (storageWarning ? "我的合同（未保存）" : "我的合同（已存本地）") : "我的合同"}
             </span>
           )}
           {vaultCount > 0 && onOpenVault && (
@@ -312,6 +322,8 @@ export function ReviewWorkbench({
           )}
         </div>
       </div>
+
+      {storageWarning && <p role="alert" className="text-sm text-[#991B1B]">审阅已完成，但未能保存到本地。离开页面前请导出报告，并检查浏览器存储空间。</p>}
 
       {/* Top Error Banner + One-Click Fallback */}
       {errorMsg && (
@@ -374,7 +386,7 @@ export function ReviewWorkbench({
       {/* Editorial Split Workspace */}
       {!result ? (
         <div className="editorial-sheet rounded-2xl p-12 text-center text-sm text-[#78716C]">
-          正在加载示范合同与现行官方成文法库...
+          {activeSampleId === "custom" ? (loading ? "等待本次审阅结果…" : "这次审阅暂无报告。") : "正在加载示范合同与现行官方成文法库..."}
         </div>
       ) : (
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">

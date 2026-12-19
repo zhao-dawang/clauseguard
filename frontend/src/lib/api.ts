@@ -175,9 +175,10 @@ export async function runDiff(params: {
   contract_type?: ContractCategory;
   user_role?: UserRole;
   demo_mode?: boolean;
-}): Promise<DiffResult> {
+}, signal?: AbortSignal): Promise<DiffResult> {
   const res = await fetch("/api/diff", {
     method: "POST",
+    signal,
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify(params),
   });

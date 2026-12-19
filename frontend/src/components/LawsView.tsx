@@ -18,20 +18,25 @@ export function LawsView() {
   const [laws, setLaws] = useState<LawEntry[]>([]);
   const [loading, setLoading] = useState(true);
 
+  const [failed, setFailed] = useState(false);
+  const [attempt, setAttempt] = useState(0);
+
   useEffect(() => {
     let active = true;
     setLoading(true);
+    setFailed(false);
     fetchLaws({ category, q: query })
       .then((res) => {
         if (active) setLaws(res.laws);
       })
+      .catch(() => { if (active) setFailed(true); })
       .finally(() => {
         if (active) setLoading(false);
       });
     return () => {
       active = false;
     };
-  }, [category, query]);
+  }, [category, query, attempt]);
 
   return (
     <main className="flex-1 px-4 sm:px-8 py-6 sm:py-8 max-w-6xl w-full mx-auto space-y-6">
@@ -84,6 +89,8 @@ export function LawsView() {
 
       {loading ? (
         <div className="py-12 text-center text-xs text-[#78716C]">正在检索官方成文法库...</div>
+      ) : failed ? (
+        <div role="alert" className="editorial-sheet rounded-2xl p-8 text-center text-sm">法规库加载失败，请检查连接后<button type="button" className="ml-1 underline" onClick={() => setAttempt((n) => n + 1)}>重试</button>。</div>
       ) : laws.length === 0 ? (
         <div className="editorial-sheet rounded-2xl p-8 text-center text-xs text-[#78716C]">
           未找到包含“{query}”的内置现行法条，试试更简短的关键词。
