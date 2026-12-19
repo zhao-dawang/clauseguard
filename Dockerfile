@@ -7,6 +7,7 @@ RUN corepack enable && corepack prepare pnpm@11.7.0 --activate
 COPY frontend/package.json frontend/pnpm-lock.yaml frontend/pnpm-workspace.yaml ./
 RUN pnpm install --frozen-lockfile --registry=https://registry.npmmirror.com || pnpm install --frozen-lockfile
 COPY frontend/ ./
+COPY backend/data/laws.json /app/backend/data/laws.json
 RUN pnpm build
 
 # Stage 2: Single-container Python 3.13 FastAPI + Hybrid RAG server (ModelScope Studio port 7860)

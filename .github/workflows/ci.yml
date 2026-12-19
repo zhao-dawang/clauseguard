@@ -141,12 +141,18 @@ jobs:
 
           curl -fsS --max-time 60 -X POST -H "Authorization: Bearer $MS_TOKEN" "$api/deploy" |
             jq -e '.success == true' > /dev/null
+          previous_status=$(jq -r '.status' <<< "$before")
           for attempt in {1..60}; do
             sleep 20
             info=$(studio_info) || continue
             status=$(jq -r '.status' <<< "$info")
             started=$(jq -r '.runtime.created_at' <<< "$info")
             echo "$STUDIO: $status ($started)"
+            if [[ "$status" == *Failed && "$status" != "$previous_status" ]]; then
+              echo "::error::ModelScope reported $status. Check the Studio logs."
+              exit 1
+            fi
+            previous_status=$status
             if [[ "$status" == Running && "$started" != null && "$started" != "$created" ]]; then
               echo "Deployed $GITHUB_SHA to $STUDIO"
               exit 0
