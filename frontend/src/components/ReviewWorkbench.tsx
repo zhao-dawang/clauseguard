@@ -45,6 +45,18 @@ const ROLE_LABELS: Record<UserRole, string> = {
   consumer: "消费者/培训学员",
 };
 
+type SelectedRisk = { clauseId: string | null; riskIndex: number };
+type ReviewJump = { pane: "inspector" } | { pane: "paper"; clauseId: string; moveFocus: boolean };
+
+function riskSelection(report: ReviewResult, clauseId?: string | null, preferred = -1): SelectedRisk {
+  const target = report.clauses.find((clause) => clause.clause_id === clauseId)?.clause_id
+    ?? report.clauses.find((clause) => clause.clause_id === report.risks[0]?.clause_id)?.clause_id
+    ?? report.clauses[0]?.clause_id ?? null;
+  const riskIndex = report.risks[preferred]?.clause_id === target
+    ? preferred : report.risks.findIndex((risk) => risk.clause_id === target);
+  return { clauseId: target, riskIndex };
+}
+
 const SHORT_SAMPLE_LABELS: Record<string, string> = {
   rental_trap: "租房避坑样例",
   employment_offer_trap: "毕业入职样例",
@@ -68,7 +80,9 @@ export function ReviewWorkbench({
 }: ReviewWorkbenchProps) {
   const [activeSampleId, setActiveSampleId] = useState<string>("");
   const [result, setResult] = useState<ReviewResult | null>(null);
-  const [selectedClauseId, setSelectedClauseId] = useState<string | null>(null);
+  const [{ clauseId: selectedClauseId, riskIndex: selectedRiskIndex }, setSelection] =
+    useState<SelectedRisk>({ clauseId: null, riskIndex: -1 });
+  const [jump, setJump] = useState<ReviewJump | null>(null);
   const [onlyRisky, setOnlyRisky] = useState(false);
   const [mobilePane, setMobilePane] = useState<"paper" | "inspector">("paper");
 
@@ -82,6 +96,18 @@ export function ReviewWorkbench({
   const abortRef = useRef<AbortController | null>(null);
   const seqRef = useRef<number>(0);
   const inspectorRef = useRef<HTMLDivElement | null>(null);
+  const paperRef = useRef<HTMLDivElement | null>(null);
+
+  useEffect(() => {
+    if (!jump) return;
+    const target = jump.pane === "inspector"
+      ? inspectorRef.current
+      : Array.from(paperRef.current?.querySelectorAll<HTMLElement>("[data-clause-id]") ?? [])
+        .find((node) => node.dataset.clauseId === jump.clauseId);
+    if (!target) return;
+    if (jump.pane === "inspector" || jump.moveFocus) target.focus({ preventScroll: true });
+    target.scrollIntoView?.({ block: "nearest" });
+  }, [jump]);
 
   const cancelInFlight = () => {
     abortRef.current?.abort();
@@ -99,11 +125,10 @@ export function ReviewWorkbench({
     setActiveSampleId(found.sample_id);
     setResult(found.preset_review);
     setOnlyRisky(false);
-    const focusClause = found.preset_review.risks.find((risk) => risk.clause_id === clauseId);
-    setSelectedClauseId(
-      focusClause?.clause_id ?? found.preset_review.risks[0]?.clause_id ?? found.preset_review.clauses[0]?.clause_id ?? null,
-    );
-    setMobilePane(focusClause ? "inspector" : "paper");
+    const selection = riskSelection(found.preset_review, clauseId);
+    setSelection(selection);
+    setJump(null);
+    setMobilePane(clauseId === selection.clauseId && selection.riskIndex >= 0 ? "inspector" : "paper");
   };
 
   // Load requested vault record immediately when opened from ContractVaultView
@@ -116,11 +141,9 @@ export function ReviewWorkbench({
     setActiveSampleId("custom");
     setResult(initialVaultRecord.result);
     setOnlyRisky(false);
-    setSelectedClauseId(
-      initialVaultRecord.result.risks[0]?.clause_id ||
-        initialVaultRecord.result.clauses[0]?.clause_id ||
-        null,
-    );
+    setSelection(riskSelection(initialVaultRecord.result));
+    setJump(null);
+    setMobilePane("paper");
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [initialVaultRecord]);
 
@@ -154,7 +177,8 @@ export function ReviewWorkbench({
     const reqSeq = ++seqRef.current;
 
     setResult(null);
-    setSelectedClauseId(null);
+    setSelection({ clauseId: null, riskIndex: -1 });
+    setJump(null);
     setStorageWarning(false);
     setLastSubmission(payload);
     setActiveSampleId("custom");
@@ -184,9 +208,7 @@ export function ReviewWorkbench({
       setResult(reviewRes);
       try { onSavedToVault?.(reviewRes, payload.text); }
       catch { setStorageWarning(true); }
-      setSelectedClauseId(
-        reviewRes.risks[0]?.clause_id || reviewRes.clauses[0]?.clause_id || null,
-      );
+      setSelection(riskSelection(reviewRes));
       setOnlyRisky(false);
       setMobilePane("inspector");
     } catch (err) {
@@ -222,10 +244,13 @@ export function ReviewWorkbench({
   }, []);
 
   const risksByClause = useMemo(() => {
-    const map: Record<string, RiskItem> = {};
+    const map: Record<string, RiskItem> = Object.create(null);
     if (result) {
       for (const r of result.risks) {
-        map[r.clause_id] = r;
+        const prior = map[r.clause_id];
+        if (!prior || (r.risk_level === "high" && prior.risk_level !== "high")) {
+          map[r.clause_id] = r;
+        }
       }
     }
     return map;
@@ -254,9 +279,39 @@ export function ReviewWorkbench({
   };
 
   const handleSelectClause = (clauseId: string) => {
-    setSelectedClauseId(clauseId);
-    if (window.innerWidth < 1024 && risksByClause[clauseId]) {
+    if (!result) return;
+    const selection = riskSelection(result, clauseId, selectedRiskIndex);
+    setSelection(selection);
+    if (selection.riskIndex >= 0) {
       setMobilePane("inspector");
+      setJump({ pane: "inspector" });
+    }
+  };
+
+  const handleSelectRisk = (riskIndex: number) => {
+    const risk = result?.risks[riskIndex];
+    if (!risk || !result) return;
+    const clause = result.clauses.find((item) => item.clause_id === risk.clause_id);
+    setSelection({ clauseId: clause?.clause_id ?? null, riskIndex });
+    if (clause && window.innerWidth >= 1024) {
+      setJump({ pane: "paper", clauseId: clause.clause_id, moveFocus: false });
+    }
+  };
+
+  const handleShowOriginal = () => {
+    if (!selectedClauseId) return;
+    setMobilePane("paper");
+    setJump({ pane: "paper", clauseId: selectedClauseId, moveFocus: true });
+  };
+
+  const handleToggleOnlyRisky = (only: boolean) => {
+    setOnlyRisky(only);
+    if (!result) return;
+    if (only && (!selectedClauseId || !risksByClause[selectedClauseId])) {
+      const first = result.clauses.find((clause) => Boolean(risksByClause[clause.clause_id]));
+      setSelection(first ? riskSelection(result, first.clause_id) : { clauseId: null, riskIndex: -1 });
+    } else if (!only && !selectedClauseId) {
+      setSelection(riskSelection(result));
     }
   };
 
@@ -409,6 +464,7 @@ export function ReviewWorkbench({
       ) : (
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
           <div
+            ref={paperRef}
             className={`lg:col-span-7 ${
               mobilePane === "paper" ? "block" : "hidden lg:block"
             }`}
@@ -420,7 +476,7 @@ export function ReviewWorkbench({
               risksByClause={risksByClause}
               selectedClauseId={selectedClauseId}
               onlyRisky={onlyRisky}
-              onToggleOnlyRisky={setOnlyRisky}
+              onToggleOnlyRisky={handleToggleOnlyRisky}
               onSelectClause={handleSelectClause}
               roleNotice={result.role_notice}
               effectiveRoleLabel={ROLE_LABELS[result.effective_role] || "自动识别"}
@@ -432,14 +488,16 @@ export function ReviewWorkbench({
             tabIndex={-1}
             role="region"
             aria-label="风险批注"
-            className={`lg:col-span-5 lg:sticky lg:top-[88px] ${
+            className={`scroll-mt-24 lg:col-span-5 lg:sticky lg:top-[88px] ${
               mobilePane === "inspector" ? "block" : "hidden lg:block"
             }`}
           >
             <RiskInspector
               result={result}
               selectedClauseId={selectedClauseId}
-              onSelectClause={setSelectedClauseId}
+              selectedRiskIndex={selectedRiskIndex}
+              onSelectRisk={handleSelectRisk}
+              onShowOriginal={handleShowOriginal}
               demoMode={demoMode}
             />
           </div>

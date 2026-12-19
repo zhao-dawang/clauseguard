@@ -1,6 +1,7 @@
-import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
 import App from "../src/App";
+import { ReviewWorkbench } from "../src/components/ReviewWorkbench";
 import { buildMarkdownReport } from "../src/lib/export-report";
 import type { ReviewResult, SampleContract } from "../src/types/api";
 
@@ -404,5 +405,68 @@ describe("ClauseGuard Editorial Website & ReviewWorkbench", () => {
     await waitFor(() => {
       expect(screen.getByText("试用期严重超法定上限")).toBeInTheDocument();
     });
+  });
+});
+
+describe("Bidirectional clause and risk navigation", () => {
+  function openWorkbench() {
+    const firstReport = structuredClone(MOCK_REVIEW_A);
+    firstReport.risks.splice(1, 0, {
+      ...firstReport.risks[0],
+      risk_level: "medium",
+      title: "同条款的另一个风险",
+    });
+    firstReport.clauses.push({
+      ...firstReport.clauses[0],
+      clause_id: "C03",
+      title: "第三条 普通条款",
+    });
+    const otherReport = structuredClone(MOCK_REVIEW_A);
+    otherReport.risks[0].title = "另一份报告的第一项";
+    return render(
+      <ReviewWorkbench
+        samples={[
+          { ...MOCK_SAMPLES[0], preset_review: firstReport },
+          { ...MOCK_SAMPLES[0], sample_id: "employment_offer_trap", preset_review: otherReport },
+        ]}
+        demoMode
+        onToggleDemoMode={() => {}}
+        onOpenImport={() => {}}
+      />,
+    );
+  }
+
+  it("selects each risk independently, finds exact clause despite duplicated body, and preserves selected duplicate on return", () => {
+    openWorkbench();
+    const box = screen.getByRole("region", { name: "风险批注" });
+    const cards = within(box);
+    const risk = cards.getByRole("button", { name: /第 2 项风险：同条款/ });
+    fireEvent.click(risk);
+    expect(risk).toHaveAttribute("aria-current", "true");
+    expect(cards.getByRole("heading", { name: "同条款的另一个风险" })).toBeInTheDocument();
+    fireEvent.click(cards.getByRole("button", { name: "查看对应原文" }));
+    const article = document.querySelector("[data-clause-id='C01']");
+    expect(article).toHaveFocus();
+    expect(article).toHaveAttribute("aria-pressed", "true");
+    expect(document.querySelector("[data-clause-id='C03']")).toHaveAttribute("aria-pressed", "false");
+    fireEvent.keyDown(article!, { key: "Enter" });
+    expect(box).toHaveFocus();
+    expect(risk).toHaveAttribute("aria-current", "true");
+    fireEvent.click(cards.getByRole("button", { name: "下一条风险" }));
+    expect(cards.getByRole("heading", { name: "房屋大修责任转嫁租客" })).toBeInTheDocument();
+  });
+
+  it("does not leave selection pinned to a clause hidden by the risk filter or reused by a replacement report", () => {
+    openWorkbench();
+    fireEvent.click(document.querySelector("[data-clause-id='C03']")!);
+    expect(document.querySelector("[data-clause-id='C03']")).toHaveAttribute("aria-pressed", "true");
+    fireEvent.click(screen.getByRole("button", { name: /只看风险/ }));
+    expect(document.querySelector("[data-clause-id='C03']")).not.toBeInTheDocument();
+    expect(document.querySelector("[data-clause-id='C01']")).toHaveAttribute("aria-pressed", "true");
+    fireEvent.click(screen.getByRole("button", { name: /第 2 项风险：同条款/ }));
+    fireEvent.click(screen.getByRole("button", { name: "毕业入职样例" }));
+    expect(screen.getByRole("heading", { name: "另一份报告的第一项" })).toBeInTheDocument();
+    expect(screen.queryByRole("heading", { name: "同条款的另一个风险" })).not.toBeInTheDocument();
+    expect(screen.getByRole("button", { name: /第 1 项风险：另一份报告/ })).toHaveAttribute("aria-current", "true");
   });
 });

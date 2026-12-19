@@ -29,6 +29,7 @@ export function ContractPaper({
     ? clauses.filter((c) => Boolean(risksByClause[c.clause_id]))
     : clauses;
   const riskCount = Object.keys(risksByClause).length;
+  const clauseNumbers = new Map(clauses.map((clause, index) => [clause.clause_id, index + 1]));
 
   return (
     <section
@@ -49,6 +50,7 @@ export function ContractPaper({
         <div className="inline-flex items-center gap-4 text-xs">
           <button
             type="button"
+            aria-pressed={!onlyRisky}
             onClick={() => onToggleOnlyRisky(false)}
             className={`pb-1 transition cursor-pointer ${
               !onlyRisky
@@ -60,6 +62,7 @@ export function ContractPaper({
           </button>
           <button
             type="button"
+            aria-pressed={onlyRisky}
             onClick={() => onToggleOnlyRisky(true)}
             className={`pb-1 transition cursor-pointer ${
               onlyRisky
@@ -103,7 +106,7 @@ export function ContractPaper({
             当前筛选条件下无匹配条款。
           </div>
         ) : (
-          visibleClauses.map((clause, index) => {
+          visibleClauses.map((clause) => {
             const risk = risksByClause[clause.clause_id];
             const isSelected = clause.clause_id === selectedClauseId;
             const displayBody = clause.text.startsWith(`${clause.title}\n`)
@@ -126,6 +129,8 @@ export function ContractPaper({
             return (
               <article
                 key={clause.clause_id}
+                data-clause-id={clause.clause_id}
+                aria-pressed={isSelected}
                 onClick={() => onSelectClause(clause.clause_id)}
                 role="button"
                 tabIndex={0}
@@ -135,12 +140,12 @@ export function ContractPaper({
                     onSelectClause(clause.clause_id);
                   }
                 }}
-                className={`border-l-2 pl-4 sm:pl-5 pr-3 py-4 transition cursor-pointer ${accentBorder} ${surfaceClass}`}
+                className={`scroll-mt-24 border-l-2 pl-4 sm:pl-5 pr-3 py-4 transition cursor-pointer focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-[#163A2E] ${accentBorder} ${surfaceClass}`}
               >
                 <div className="flex items-baseline justify-between gap-3 mb-1.5">
                   <div className="flex items-baseline gap-2.5 min-w-0">
                     <span className="font-editorial text-xs text-[#A8A29E] shrink-0">
-                      {String(index + 1).padStart(2, "0")}
+                      {String(clauseNumbers.get(clause.clause_id)).padStart(2, "0")}
                     </span>
                     <h2 className="text-[14.5px] font-semibold text-[#1C1917] truncate">
                       {clause.title}

@@ -15,7 +15,9 @@ import type { FollowUpResponse, ReviewResult, RiskItem } from "../types/api";
 interface RiskInspectorProps {
   result: ReviewResult;
   selectedClauseId: string | null;
-  onSelectClause: (clauseId: string) => void;
+  selectedRiskIndex: number;
+  onSelectRisk: (riskIndex: number) => void;
+  onShowOriginal: () => void;
   demoMode: boolean;
 }
 
@@ -24,7 +26,9 @@ type InspectorTab = "summary" | "laws" | "negotiate";
 export function RiskInspector({
   result,
   selectedClauseId,
-  onSelectClause,
+  selectedRiskIndex,
+  onSelectRisk,
+  onShowOriginal,
   demoMode,
 }: RiskInspectorProps) {
   const [activeTab, setActiveTab] = useState<InspectorTab>("summary");
@@ -47,18 +51,16 @@ export function RiskInspector({
   // Default back to concise summary view when jumping to another clause
   useEffect(() => {
     setActiveTab("summary");
-  }, [selectedClauseId]);
-
-  const selectedRiskIndex = result.risks.findIndex((r) => r.clause_id === selectedClauseId);
+  }, [selectedRiskIndex, selectedClauseId]);
   const selectedRisk: RiskItem | undefined =
     selectedRiskIndex >= 0 ? result.risks[selectedRiskIndex] : undefined;
   const selectedClause = result.clauses.find((c) => c.clause_id === selectedClauseId);
 
   const handleStepRisk = (delta: number) => {
     if (result.risks.length === 0) return;
-    const base = selectedRiskIndex >= 0 ? selectedRiskIndex : 0;
+    const base = selectedRiskIndex >= 0 ? selectedRiskIndex : delta === 1 ? -1 : 0;
     const nextIdx = (base + delta + result.risks.length) % result.risks.length;
-    onSelectClause(result.risks[nextIdx].clause_id);
+    onSelectRisk(nextIdx);
   };
 
   const handleCopy = async (id: string, text: string) => {
@@ -151,13 +153,15 @@ export function RiskInspector({
         {result.risks.length > 1 && (
           <div className="flex flex-wrap items-center gap-1.5 pt-0.5">
             {result.risks.map((risk, idx) => {
-              const active = risk.clause_id === selectedClauseId;
+              const active = idx === selectedRiskIndex;
               return (
                 <button
-                  key={risk.clause_id}
+                  key={idx}
                   type="button"
                   title={risk.title}
-                  onClick={() => onSelectClause(risk.clause_id)}
+                  aria-label={"第 " + (idx + 1) + " 项风险：" + risk.title}
+                  aria-current={active ? "true" : undefined}
+                  onClick={() => onSelectRisk(idx)}
                   className={`w-7 h-7 rounded-full text-[11px] tabular-nums transition cursor-pointer ${
                     active
                       ? "bg-[#163A2E] text-white font-medium"
@@ -191,6 +195,15 @@ export function RiskInspector({
             <h3 className="font-editorial text-[17px] font-bold text-[#1C1917] leading-snug">
               {selectedRisk.title}
             </h3>
+            {selectedClause && (
+              <button
+                type="button"
+                onClick={onShowOriginal}
+                className="mt-2 inline-flex items-center rounded-md py-2 text-xs font-semibold text-[#163A2E] underline underline-offset-4 focus-visible:ring-2 focus-visible:ring-[#163A2E]"
+              >
+                查看对应原文
+              </button>
+            )}
           </div>
 
           {/* Minimal Hairline Segment Tabs */}
@@ -322,11 +335,11 @@ export function RiskInspector({
                   <button
                     type="button"
                     onClick={() =>
-                      void handleCopy(selectedRisk.clause_id, selectedRisk.negotiation_script)
+                      void handleCopy(String(selectedRiskIndex), selectedRisk.negotiation_script)
                     }
                     className="inline-flex items-center gap-1 text-[11px] font-medium text-[#163A2E] hover:underline cursor-pointer"
                   >
-                    {copiedId === selectedRisk.clause_id ? (
+                    {copiedId === String(selectedRiskIndex) ? (
                       <>
                         <Check className="w-3 h-3" /> 已复制
                       </>
