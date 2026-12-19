@@ -87,3 +87,7 @@ docker run -p 7860:7860 -e AI_API_KEY=your_key clauseguard
 公开入口 https://zhao-dawang.github.io/clauseguard/ 。推送到 main 后，GitHub Actions 运行测试并构建完整版与静态版，通过后发布静态产物。也可在 Actions 中选择 main 手动重跑。旧 static-frontend 和 gh-pages 分支仅保留历史版本。
 
 静态构建从 frontend 运行 pnpm exec vite build --mode pages --base /clauseguard/，再按工作流用后端 load_samples 生成 dist/samples.json。法规和演示样例随 main 一起更新。在线功能跳转魔搭原站。
+
+## 魔搭自动部署
+
+推送 main 或在 Actions 手动运行 main 的工作流后，CI 检查通过即分别发布 Pages 和魔搭。魔搭任务使用仓库 Actions Secret `MODELSCOPE_TOKEN`，仅允许当前免费 CPU Docker 规格。任务将 main 快进推送到 `zyynoah/clauseguard` 的 master，调用部署接口并等待新实例运行。若两端分支分叉，先检查并合并魔搭上的独立改动，再重新运行。平台闲置休眠仍然适用。

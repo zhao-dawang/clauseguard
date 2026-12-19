@@ -96,3 +96,61 @@ jobs:
       - uses: actions/deploy-pages@v5
         id: deployment
         if: steps.revision.outputs.current == github.sha
+
+  deploy-modelscope:
+    name: Deploy free ModelScope Studio
+    needs: [backend-tests, frontend-checks]
+    if: github.ref == 'refs/heads/main' && (github.event_name == 'push' || github.event_name == 'workflow_dispatch')
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    concurrency: modelscope
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Publish the latest main to ModelScope
+        env:
+          GH_TOKEN: ${{ github.token }}
+          MS_TOKEN: ${{ secrets.MODELSCOPE_TOKEN }}
+          STUDIO: zyynoah/clauseguard
+        shell: bash
+        run: |
+          set -eu
+          current=$(gh api "repos/$GITHUB_REPOSITORY/commits/main" --jq .sha)
+          if [[ "$current" != "$GITHUB_SHA" ]]; then
+            echo "Newer main commit available, skipping this revision."
+            exit 0
+          fi
+          : "${MS_TOKEN:?Configure MODELSCOPE_TOKEN in Actions secrets}"
+          api="https://modelscope.cn/openapi/v1/studios/$STUDIO"
+          remote="https://www.modelscope.cn/studios/$STUDIO.git"
+          studio_info() {
+            curl -fsS --max-time 30 --retry 2 "$api" |
+              jq -e '.data | select(.hardware == "platform/2v-cpu-8g-mem" and .sdk_type == "docker")'
+          }
+          before=$(studio_info)
+          created=$(jq -r '.runtime.created_at' <<< "$before")
+
+          git -c credential.helper='!f() { echo username=oauth2; echo "password=$MS_TOKEN"; }; f' \
+            push "$remote" HEAD:refs/heads/master
+          revision=$(git ls-remote "$remote" refs/heads/master | cut -f1)
+          test "$revision" = "$GITHUB_SHA"
+
+          curl -fsS --max-time 60 -X POST -H "Authorization: Bearer $MS_TOKEN" "$api/deploy" |
+            jq -e '.success == true' > /dev/null
+          for attempt in {1..60}; do
+            sleep 20
+            info=$(studio_info) || continue
+            status=$(jq -r '.status' <<< "$info")
+            started=$(jq -r '.runtime.created_at' <<< "$info")
+            echo "$STUDIO: $status ($started)"
+            if [[ "$status" == Running && "$started" != null && "$started" != "$created" ]]; then
+              echo "Deployed $GITHUB_SHA to $STUDIO"
+              exit 0
+            fi
+          done
+          echo "::error::New running instance not confirmed. Check ModelScope build logs."
+          exit 1
