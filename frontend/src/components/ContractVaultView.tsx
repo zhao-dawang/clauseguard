@@ -76,7 +76,7 @@ export function ContractVaultView({
             我的合同夹
           </h1>
           <p className="text-xs sm:text-[13px] text-[#78716C] leading-relaxed">
-            上传审阅过的合同会自动留存在当前浏览器本地，不上传服务器存储，每个人的合同夹彼此完全独立。
+            审阅记录只保存在当前浏览器，不上传服务器存储，也不会跨网站或浏览器同步。
           </p>
         </div>
 

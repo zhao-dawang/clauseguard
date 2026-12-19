@@ -1,4 +1,4 @@
-import { isPages, openStudio } from "./lib/pages";
+import { isPages, openStudioAt, readStudioIntent, type StudioIntent } from "./lib/pages";
 import { useEffect, useState } from "react";
 import { ContractVaultView } from "./components/ContractVaultView";
 import { DiffView } from "./components/DiffView";
@@ -20,7 +20,10 @@ import {
 import type { DiffSample, HealthInfo, NavTab, ReviewResult, SampleContract } from "./types/api";
 
 export default function App() {
-  const [activeTab, setActiveTab] = useState<NavTab>("home");
+  const [entry] = useState<StudioIntent>(() =>
+    isPages ? { view: "home" } : readStudioIntent(window.location.search),
+  );
+  const [activeTab, setActiveTab] = useState<NavTab>(entry.view === "import" ? "home" : entry.view);
   const [health, setHealth] = useState<HealthInfo | null>(null);
   const [samples, setSamples] = useState<SampleContract[]>([]);
   const [diffSample, setDiffSample] = useState<DiffSample | null>(null);
@@ -41,8 +44,10 @@ export default function App() {
     return () => window.removeEventListener("storage", syncVault);
   }, []);
 
-  const [importOpen, setImportOpen] = useState(false);
-  const [requestedSampleId, setRequestedSampleId] = useState<string | null>(null);
+  const [importOpen, setImportOpen] = useState(entry.view === "import");
+  const [requestedSample, setRequestedSample] = useState<{ id: string; clauseId?: string } | null>(
+    entry.view === "review" ? { id: entry.sampleId } : null,
+  );
   const [requestedVaultRecord, setRequestedVaultRecord] =
     useState<SavedContractRecord | null>(null);
   const [pendingSubmission, setPendingSubmission] = useState<PendingSubmission | null>(null);
@@ -66,29 +71,29 @@ export default function App() {
     };
   }, []);
 
-  const openImport = isPages ? openStudio : () => setImportOpen(true);
+  const openImport = () => isPages ? openStudioAt({ view: "import" }) : setImportOpen(true);
   const selectTab = (tab: NavTab) => {
-    if (isPages && (tab === "diff" || tab === "vault")) return openStudio();
+    if (isPages && (tab === "diff" || tab === "vault")) return openStudioAt({ view: tab });
     setActiveTab(tab);
     window.scrollTo?.({ top: 0, behavior: "smooth" });
   };
 
-  const handleOpenSample = (sampleId: string) => {
+  const handleOpenSample = (sampleId: string, clauseId?: string) => {
     setRequestedVaultRecord(null);
-    setRequestedSampleId(sampleId);
+    setRequestedSample({ id: sampleId, clauseId });
     setActiveTab("review");
     window.scrollTo?.({ top: 0, behavior: "smooth" });
   };
 
   const handleOpenVaultRecord = (record: SavedContractRecord) => {
-    setRequestedSampleId(null);
+    setRequestedSample(null);
     setRequestedVaultRecord(record);
     setActiveTab("review");
     window.scrollTo?.({ top: 0, behavior: "smooth" });
   };
 
   const handleImportSubmit = (payload: PendingSubmission) => {
-    setRequestedSampleId(null);
+    setRequestedSample(null);
     setRequestedVaultRecord(null);
     setPendingSubmission(payload);
     setActiveTab("review");
@@ -121,7 +126,7 @@ export default function App() {
         activeTab={activeTab}
         onSelect={selectTab}
         onOpenImport={openImport}
-        vaultCount={vaultRecords.length}
+        vaultCount={isPages ? 0 : vaultRecords.length}
         health={health}
         demoMode={demoMode}
         onToggleDemoMode={setDemoMode}
@@ -146,13 +151,15 @@ export default function App() {
       ) : activeTab === "review" ? (
         <ReviewWorkbench
           samples={samples}
-          initialSampleId={requestedSampleId}
+          initialSampleId={requestedSample?.id}
+          initialClauseId={requestedSample?.clauseId}
+          wordEntrySampleId={entry.view === "review" && entry.word ? entry.sampleId : undefined}
           initialVaultRecord={requestedVaultRecord}
           pendingSubmission={pendingSubmission}
           onConsumePending={() => setPendingSubmission(null)}
           onSavedToVault={handleSavedToVault}
-          vaultCount={vaultRecords.length}
-          onOpenVault={() => setActiveTab("vault")}
+          vaultCount={isPages ? 0 : vaultRecords.length}
+          onOpenVault={() => selectTab("vault")}
           demoMode={demoMode}
           onToggleDemoMode={setDemoMode}
           onOpenImport={openImport}

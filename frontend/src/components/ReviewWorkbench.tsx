@@ -1,4 +1,4 @@
-import { isPages } from "../lib/pages";
+import { isPages, openStudioSampleWord } from "../lib/pages";
 import { AlertCircle, Download, FileText, Loader2, Upload } from "lucide-react";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { streamReview } from "../lib/api";
@@ -24,6 +24,8 @@ export interface PendingSubmission {
 interface ReviewWorkbenchProps {
   samples: SampleContract[];
   initialSampleId?: string | null;
+  initialClauseId?: string;
+  wordEntrySampleId?: string;
   initialVaultRecord?: SavedContractRecord | null;
   pendingSubmission?: PendingSubmission | null;
   onConsumePending?: () => void;
@@ -52,6 +54,8 @@ const SHORT_SAMPLE_LABELS: Record<string, string> = {
 export function ReviewWorkbench({
   samples,
   initialSampleId,
+  initialClauseId,
+  wordEntrySampleId,
   initialVaultRecord,
   pendingSubmission,
   onConsumePending,
@@ -77,6 +81,7 @@ export function ReviewWorkbench({
   const [storageWarning, setStorageWarning] = useState(false);
   const abortRef = useRef<AbortController | null>(null);
   const seqRef = useRef<number>(0);
+  const inspectorRef = useRef<HTMLDivElement | null>(null);
 
   const cancelInFlight = () => {
     abortRef.current?.abort();
@@ -86,7 +91,7 @@ export function ReviewWorkbench({
     setStageMessage("");
   };
 
-  const applySample = (found: SampleContract) => {
+  const applySample = (found: SampleContract, clauseId?: string) => {
     cancelInFlight();
     setErrorMsg(null);
     setStorageWarning(false);
@@ -94,9 +99,11 @@ export function ReviewWorkbench({
     setActiveSampleId(found.sample_id);
     setResult(found.preset_review);
     setOnlyRisky(false);
+    const focusClause = found.preset_review.risks.find((risk) => risk.clause_id === clauseId);
     setSelectedClauseId(
-      found.preset_review.risks[0]?.clause_id || found.preset_review.clauses[0]?.clause_id || null,
+      focusClause?.clause_id ?? found.preset_review.risks[0]?.clause_id ?? found.preset_review.clauses[0]?.clause_id ?? null,
     );
+    setMobilePane(focusClause ? "inspector" : "paper");
   };
 
   // Load requested vault record immediately when opened from ContractVaultView
@@ -123,8 +130,8 @@ export function ReviewWorkbench({
     if (pendingSubmission || initialVaultRecord) return;
     if (initialSampleId) {
       const target = samples.find((s) => s.sample_id === initialSampleId);
-      if (target && activeSampleId !== target.sample_id) {
-        applySample(target);
+      if (target && (activeSampleId !== target.sample_id || initialClauseId)) {
+        applySample(target, initialClauseId);
         return;
       }
     }
@@ -132,7 +139,13 @@ export function ReviewWorkbench({
       applySample(samples[0]);
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [samples, initialSampleId]);
+  }, [samples, initialSampleId, initialClauseId]);
+
+  useEffect(() => {
+    if (result && initialClauseId && selectedClauseId === initialClauseId && activeSampleId === initialSampleId) {
+      inspectorRef.current?.focus();
+    }
+  }, [result, selectedClauseId, activeSampleId, initialSampleId, initialClauseId]);
 
   const executeReview = async (payload: PendingSubmission, forceDemo: boolean) => {
     abortRef.current?.abort();
@@ -300,7 +313,7 @@ export function ReviewWorkbench({
               <button
                 type="button"
                 disabled={exportingWord}
-                onClick={isPages ? onOpenImport : () => void handleExportWord()}
+                onClick={isPages ? () => openStudioSampleWord(activeSampleId) : () => void handleExportWord()}
                 className="text-[#1C1917] hover:text-[#163A2E] disabled:opacity-50 inline-flex items-center gap-1 cursor-pointer"
               >
                 {exportingWord ? (
@@ -323,6 +336,9 @@ export function ReviewWorkbench({
         </div>
       </div>
 
+      {wordEntrySampleId && activeSampleId === wordEntrySampleId && result && (
+        <p role="status" className="text-xs text-[#57534E]">已打开同一份公开样例。点击「导出 Word」下载批注报告。</p>
+      )}
       {storageWarning && <p role="alert" className="text-sm text-[#991B1B]">审阅已完成，但未能保存到本地。离开页面前请导出报告，并检查浏览器存储空间。</p>}
 
       {/* Top Error Banner + One-Click Fallback */}
@@ -362,6 +378,7 @@ export function ReviewWorkbench({
             <button
               type="button"
               onClick={() => setMobilePane("paper")}
+              aria-pressed={mobilePane === "paper"}
               className={`py-1.5 rounded-full font-medium transition ${
                 mobilePane === "paper" ? "bg-white text-[#1C1917] shadow-2xs" : "text-[#78716C]"
               }`}
@@ -371,6 +388,7 @@ export function ReviewWorkbench({
             <button
               type="button"
               onClick={() => setMobilePane("inspector")}
+              aria-pressed={mobilePane === "inspector"}
               className={`py-1.5 rounded-full font-medium transition ${
                 mobilePane === "inspector"
                   ? "bg-white text-[#163A2E] shadow-2xs"
@@ -410,6 +428,10 @@ export function ReviewWorkbench({
           </div>
 
           <div
+            ref={inspectorRef}
+            tabIndex={-1}
+            role="region"
+            aria-label="风险批注"
             className={`lg:col-span-5 lg:sticky lg:top-[88px] ${
               mobilePane === "inspector" ? "block" : "hidden lg:block"
             }`}

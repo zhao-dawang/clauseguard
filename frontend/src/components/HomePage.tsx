@@ -6,7 +6,7 @@ interface HomePageProps {
   samples: SampleContract[];
   lawsCount: number;
   onOpenImport: () => void;
-  onOpenSample: (sampleId: string) => void;
+  onOpenSample: (sampleId: string, clauseId?: string) => void;
 }
 
 const SCENARIO_META = [
@@ -39,7 +39,15 @@ export function HomePage({
   onOpenImport,
   onOpenSample,
 }: HomePageProps) {
-  const defaultRentalId = samples[0]?.sample_id || "rental_trap";
+  const rentalId = "rental_trap";
+  const rental = samples.find((sample) => sample.sample_id === rentalId)?.preset_review;
+  const depositRisk = rental?.risks.find((risk) =>
+    risk.citations.some((citation) => citation.law_id === "ZFLZ-2025-10"),
+  );
+  const depositClause = rental?.clauses.find((clause) => clause.clause_id === depositRisk?.clause_id);
+  const depositLaw = depositRisk?.citations.find((citation) => citation.law_id === "ZFLZ-2025-10");
+  const depositText = depositClause?.text.replace(`${depositClause.title}\n`, "").trim();
+  const openDepositRisk = () => onOpenSample(rentalId, depositClause?.clause_id);
 
   return (
     <main className="legal-home flex-1 w-full">
@@ -75,7 +83,7 @@ export function HomePage({
 
               <button
                 type="button"
-                onClick={() => onOpenSample(defaultRentalId)}
+                onClick={() => onOpenSample(rentalId)}
                 className="px-2 py-2 text-sm font-medium text-[#163A2E] hover:opacity-75 inline-flex items-center gap-1.5 underline underline-offset-4 decoration-[#163A2E]/40 transition cursor-pointer"
               >
                 <span>直接体验租房高危样例</span>
@@ -105,57 +113,53 @@ export function HomePage({
           </div>
 
           {/* Right Editorial Contract Showcase Card */}
+          {depositClause && depositLaw && (
           <div className="paper-stack lg:col-span-5">
             <div
               role="button"
               tabIndex={0}
-              onClick={() => onOpenSample(defaultRentalId)}
+              onClick={openDepositRisk}
               onKeyDown={(e) => {
                 if (e.key === "Enter" || e.key === " ") {
                   e.preventDefault();
-                  onOpenSample(defaultRentalId);
+                  openDepositRisk();
                 }
               }}
               className="contract-sample group relative rounded-2xl border border-[#DFD8C8] bg-white p-6 sm:p-7 shadow-[0_24px_60px_-24px_rgba(22,58,46,0.22)] transition hover:-translate-y-0.5 cursor-pointer"
             >
-              <div className="flex items-center justify-between pb-3.5 border-b border-[#EFEAE0]">
+              <div className="flex items-center justify-between gap-2 pb-3.5 border-b border-[#EFEAE0]">
                 <span className="font-editorial text-sm font-bold text-[#1C1917]">
-                  房屋租赁合同 · 第二条
+                  {depositClause.title}
                 </span>
-                <span className="text-[11px] font-semibold px-2 py-0.5 rounded bg-[#FEF2F2] text-[#B91C1C]">
+                <span className="shrink-0 text-[11px] font-semibold px-2 py-0.5 rounded bg-[#FEF2F2] text-[#B91C1C]">
                   高危条款
                 </span>
               </div>
 
               <div className="py-5 space-y-3 text-sm leading-[1.9] text-[#44403C]">
-                <p>
-                  乙方须缴纳押金 2600 元。退租时房屋墙面、家电须恢复全新原状，否则
-                  <span className="risk-mark">
-                    甲方有权无条件没收全部押金，乙方提前退租另赔三个月租金
-                  </span>
-                  。
-                </p>
+                <p>{depositText}</p>
               </div>
 
               {/* Official Grounded Verification Seal */}
               <div className="law-note rounded-xl bg-[#F5F1E7] border border-[#E5DFD2] p-4 space-y-1.5">
                 <div className="flex items-center justify-between gap-2 text-xs">
                   <span className="font-semibold text-[#163A2E]">
-                    ✓ 官方现行核验 · 《住房租赁条例》第十条
+                    ✓ 官方现行核验 · {depositLaw.law_name}{depositLaw.article}
                   </span>
-                  <span className="text-[11px] text-[#78716C]">2025.09 施行</span>
+                  <span className="shrink-0 text-[11px] text-[#78716C]">{depositLaw.effective_date.slice(0, 7).replace("-", ".")} 施行</span>
                 </div>
                 <p className="text-xs leading-relaxed text-[#57534E]">
-                  “除住房租赁合同约定的情形以外，出租人无正当理由不得扣减押金。”
+                  “{depositLaw.official_text}”
                 </p>
               </div>
 
               <div className="mt-4 pt-3 border-t border-[#F0ECE3] flex items-center justify-between text-xs text-[#163A2E] font-medium">
-                <span>点击进入完整逐条批注与谈判话术</span>
+                <span>查看这条押金风险和修改建议</span>
                 <ArrowRight className="w-3.5 h-3.5 transition group-hover:translate-x-1" />
               </div>
             </div>
           </div>
+          )}
         </section>
 
         {/* Minimalist 3-Column Hairline Scenario Strip */}
