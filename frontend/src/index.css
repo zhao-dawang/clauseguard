@@ -24,32 +24,142 @@
   --font-mono: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
 }
 
-html,
-body {
-  margin: 0;
-  padding: 0;
-  background-color: var(--paper-canvas);
-  color: var(--ink-primary);
-  font-family: var(--font-sans);
-  overflow-x: clip;
-  -webkit-font-smoothing: antialiased;
+@layer base {
+  html,
+  body {
+    margin: 0;
+    padding: 0;
+    background-color: var(--paper-canvas);
+    color: var(--ink-primary);
+    font-family: var(--font-sans);
+    overflow-x: clip;
+    -webkit-font-smoothing: antialiased;
+  }
+
+  :where(button, a, [role="button"], input, textarea, select, [tabindex="-1"]):focus-visible {
+    outline: 2px solid var(--emerald-rail);
+    outline-offset: 2px;
+  }
 }
 
-.font-editorial {
-  font-family: var(--font-serif);
+@layer components {
+  .font-editorial {
+    font-family: var(--font-serif);
+  }
+
+  .editorial-sheet {
+    background: var(--paper-sheet);
+    border: 1px solid var(--paper-border);
+    box-shadow:
+      0 1px 2px rgba(28, 25, 23, 0.04),
+      0 14px 36px -22px rgba(22, 58, 46, 0.14);
+  }
+
+  .editorial-drawer {
+    background: var(--paper-subtle);
+    border-color: var(--paper-border);
+    border-top: 2px solid var(--emerald-rail);
+  }
+
+  .signature-mark {
+    width: 32px;
+    height: 32px;
+    color: #ffe5ae;
+    padding: 6px;
+    background: var(--emerald-rail);
+    border-radius: 8px 2px;
+  }
+
+  .legal-home {
+    background:
+      radial-gradient(ellipse 60% 45% at 84% 20%, rgba(229, 214, 181, 0.42), transparent 72%),
+      var(--paper-canvas);
+  }
+
+  .ink-underline {
+    position: relative;
+    display: inline-block;
+  }
+
+  .ink-underline::after {
+    content: "";
+    position: absolute;
+    left: 0;
+    right: 0;
+    bottom: 0.04em;
+    height: 0.14em;
+    background-color: rgba(185, 28, 28, 0.16);
+    border-bottom: 2px solid var(--risk-high);
+    border-radius: 999px;
+    pointer-events: none;
+  }
+
+  .paper-folio {
+    background: var(--paper-sheet);
+    border: 1px solid var(--paper-border-strong);
+    border-top: 3px solid var(--emerald-rail);
+    box-shadow:
+      0 1px 2px rgba(28, 25, 23, 0.05),
+      0 18px 42px -24px rgba(22, 58, 46, 0.2),
+      0 6px 0 -3px var(--paper-subtle),
+      0 6px 0 -2px var(--paper-border);
+    transition: transform 0.22s ease, box-shadow 0.22s ease, border-color 0.22s ease;
+  }
+
+  .paper-folio:hover,
+  .paper-folio:focus-visible {
+    transform: translateY(-2px);
+    box-shadow:
+      0 2px 6px rgba(28, 25, 23, 0.06),
+      0 22px 48px -24px rgba(22, 58, 46, 0.24),
+      0 6px 0 -3px var(--paper-subtle),
+      0 6px 0 -2px var(--paper-border-strong);
+  }
+
+  .risk-mark {
+    background: linear-gradient(
+      180deg,
+      transparent 44%,
+      rgba(254, 226, 226, 0.9) 44% 92%,
+      transparent 92%
+    ) no-repeat;
+    color: #991b1b;
+    border-bottom: 1.5px solid #dc2626;
+    padding: 0 2px;
+    border-radius: 2px;
+    box-decoration-break: clone;
+    -webkit-box-decoration-break: clone;
+    animation: annotate 0.75s 0.25s both;
+  }
+
+  .law-note {
+    background: #f5f1e7;
+    border: 1px solid var(--paper-border);
+    border-left: 3px solid var(--emerald-rail);
+    border-radius: 4px 12px 12px 4px;
+  }
+
+  .scenario-card {
+    background: rgba(255, 253, 248, 0.88);
+    border: 1px solid var(--paper-border);
+    border-radius: 14px;
+    transition: transform 0.2s ease, box-shadow 0.2s ease, border-color 0.2s ease;
+  }
+
+  .scenario-card:hover {
+    transform: translateY(-2px);
+    border-color: rgba(22, 58, 46, 0.35);
+    box-shadow: 0 12px 28px -20px rgba(22, 58, 46, 0.24);
+  }
 }
 
-.editorial-sheet {
-  background: var(--paper-sheet);
-  border: 1px solid var(--paper-border);
-  box-shadow:
-    0 1px 2px rgba(28, 25, 23, 0.04),
-    0 14px 36px -22px rgba(22, 58, 46, 0.14);
-}
-
-.editorial-drawer {
-  background: var(--paper-subtle);
-  border-color: var(--paper-border);
+@keyframes annotate {
+  from {
+    background-size: 0% 100%;
+  }
+  to {
+    background-size: 100% 100%;
+  }
 }
 
 /* Custom subtle scrollbars for editorial workspace */
@@ -71,124 +181,13 @@ body {
   background: rgba(120, 113, 108, 0.45);
 }
 
-.signature-mark {
-  width: 32px;
-  height: 32px;
-  color: #ffe5ae;
-  padding: 6px;
-  background: #143f34;
-  border-radius: 8px 2px;
-}
-.legal-home {
-  background:
-    radial-gradient(ellipse at 86% 33%, #e5d6b5a6, transparent 42%),
-    repeating-linear-gradient(104deg, #7f623407 0 1px, transparent 1px 5px),
-    #faf7ee;
-}
-.legal-home h1 { color: #103d32; line-height: 1.32; }
-.ink-underline { position: relative; white-space: nowrap; }
-.ink-underline::after {
-  content: "";
-  position: absolute;
-  left: 59%;
-  right: 8%;
-  bottom: -6%;
-  height: .19em;
-  border-top: .08em solid #bd512f;
-  border-radius: 52% 46%;
-  transform: rotate(-4deg);
-}
-.review-action {
-  border-radius: 7px;
-  background: #134536;
-  box-shadow: 0 3px #092e23, 0 9px 22px #0e403023;
-}
-.review-action:hover { transform: translateY(-2px); }
-.review-action:active { transform: translateY(2px); box-shadow: none; }
-.paper-stack { position: relative; isolation: isolate; margin: 18px 12px; }
-.paper-stack::before, .paper-stack::after {
-  content: "";
-  position: absolute;
-  inset: 0;
-  border-radius: 4px;
-  border: 1px solid #dac9ab;
-  background: #fffaf0;
-  transform: rotate(-6deg);
-  box-shadow: 0 12px 25px #5c442618;
-  z-index: -1;
-}
-.paper-stack::after { transform: rotate(4deg); background: #fffdf6; }
-.contract-sample {
-  background: linear-gradient(90deg,#f6f3e9 0,white 5%,#fffefb 99%);
-  transform: rotate(-1deg);
-  border-radius: 4px;
-  transition: transform .32s ease;
-}
-.contract-sample:hover, .contract-sample:focus-visible { transform: rotate(0) translateY(-4px); }
-.contract-sample::before {
-  content: "";
-  position: absolute;
-  right: 30%;
-  top: -16px;
-  width: 16px;
-  height: 50px;
-  border-radius: 10px;
-  border: 3px solid #ba8c47;
-  box-shadow: 1px 1px 2px #6d532c52, inset 1px 1px #76461f66;
-  transform: rotate(9deg);
-}
-.contract-sample > div:first-child > span:first-child { font-size: 18px; color: #183f32; }
-.contract-sample > div:first-child > span:last-child {
-  color: #b43c27;
-  border: 2px double;
-  background: transparent;
-  transform: rotate(6deg);
-  padding: 4px 8px;
-  font-size: 12px;
-}
-.contract-sample > div:nth-child(2) {
-  font: 16px/2.05 var(--font-serif);
-  background: repeating-linear-gradient(transparent 0 calc(2.05em - 1px), #eae3d6 calc(2.05em - 1px) 2.05em) 0 16px;
-  background-clip: content-box;
-}
-.risk-mark {
-  background: linear-gradient(178deg, transparent 20%, #ffe3a3 23% 86%, transparent 90%) no-repeat;
-  color: #962a1b;
-  border-bottom: 2px solid #cc5c46;
-  box-decoration-break: clone;
-  -webkit-box-decoration-break: clone;
-  animation: annotate .9s .35s both;
-}
-@keyframes annotate { from { background-size: 0% 100%; } to { background-size: 100% 100%; } }
-.law-note {
-  background: #eaf2e9;
-  border: none;
-  border-left: 3px solid #245643;
-  border-radius: 2px 6px 6px 2px;
-}
-.law-note p { font-size: 13px; color: #375449; }
-.scenario {
-  align-self: stretch;
-  padding: 22px;
-  border: 1px solid #e3d7c2;
-  background: #fffdf7d9;
-  border-radius: 6px;
-  transition: transform .2s, box-shadow .2s;
-}
-.scenario:hover { transform: translateY(-4px); box-shadow: 0 12px 30px #48351b13; }
-.scenario svg { color: #986b2b; }
-.scenario h2 { color: #153e32; font-size: 21px; }
-.editorial-drawer { border-top: 3px solid #215645; }
-button:focus-visible, [role=button]:focus-visible { outline: 3px solid #9b681e; outline-offset: 3px; }
-@media (max-width: 639px) {
-  .contract-sample { padding: 18px 14px; }
-  .contract-sample::before { right: 33%; height: 32px; }
-  .contract-sample > div:first-child > span:first-child { font-size: 14px; }
-  .contract-sample > div:first-child > span:last-child { padding: 2px; font-size: 11px; }
-  .scenario { padding: 16px; }
-  .legal-home section[aria-label] { gap: 12px; }
-}
 @media (prefers-reduced-motion: reduce) {
-  .risk-mark { animation: none; }
-  .contract-sample, .scenario, .review-action { transition: none; }
+  .risk-mark {
+    animation: none;
+  }
+
+  .paper-folio,
+  .scenario-card {
+    transition: none;
+  }
 }

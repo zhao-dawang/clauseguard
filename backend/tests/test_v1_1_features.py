@@ -104,3 +104,32 @@ def test_export_docx_endpoint_returns_valid_word_attachment():
         joined = "\n".join(p.text for p in doc.paragraphs)
         assert "毕业生首次租房合同" in joined
         assert "《住房租赁条例》" in joined
+
+
+def test_export_docx_sanitizes_xml_control_chars_and_caps_key_facts_table():
+    app = create_app()
+    with TestClient(app) as client:
+        samples = client.get("/api/samples").json()
+        review_payload = samples["contracts"][0]["preset_review"]
+        review_payload["contract_title"] = "PDF\x00导出\x0c合同\x0b标题\x1f\x7f"
+        review_payload["summary"]["headline"] = "含控制符\x0c摘要\x00结论"
+        review_payload["clauses"][0]["text"] = "第一条 押金\x0c分页符\x0b换行\x00空字节"
+        review_payload["risks"][0]["title"] = "押金风险\x0b标题\x00"
+        review_payload["key_facts"] = [
+            {"label": f"要素{i}\x00", "value": f"数值{i}\x0c\x0b"}
+            for i in range(12)
+        ]
+
+        resp = client.post("/api/export/docx", json={"result": review_payload})
+        assert resp.status_code == 200
+        assert resp.headers["cache-control"] == "no-store"
+
+        doc = Document(io.BytesIO(resp.content))
+        joined = "\n".join(p.text for p in doc.paragraphs)
+        assert "PDF导出" in joined
+        assert "分页符" in joined
+        assert "\x00" not in joined
+        assert "\x0c" not in joined
+        assert "\x0b" not in joined
+        assert len(doc.tables) == 1
+        assert len(doc.tables[0].columns) == 8

@@ -2,7 +2,7 @@ import { act, cleanup, fireEvent, render, screen, within } from "@testing-librar
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import App from "../src/App";
 import * as api from "../src/lib/api";
-import { buildStudioEntry, openStudioSampleWord, readStudioIntent } from "../src/lib/pages";
+import { buildStudioEntry, openStudioSampleWord, readStudioIntent, studioUrl } from "../src/lib/pages";
 import type { HydratedCitation, ReviewResult, RiskItem, SampleContract } from "../src/types/api";
 
 const config = vi.hoisted(() => ({ pages: false }));
@@ -110,15 +110,84 @@ describe("匿名访客入口", () => {
     expect(wordRequest).not.toHaveBeenCalled();
   });
 
-  it("未知样例、合同文本或其他字段不构成公开 Word 路径数据", () => {
+  it("未知样例、合同文本或其他字段不构成公开 Word 路径数据，非白名单安全兜底回魔搭首页", () => {
     const popup = vi.spyOn(window, "open").mockImplementation(() => null);
     openStudioSampleWord("自己的合同正文");
-    expect(popup).not.toHaveBeenCalled();
+    expect(popup).toHaveBeenCalledWith(studioUrl, "_blank", "noopener,noreferrer");
+    expect(String(popup.mock.calls[0]?.[0])).not.toContain("自己的合同正文");
+    expect(new URL(String(popup.mock.calls[0]?.[0])).searchParams.has("app_path")).toBe(false);
     expect(readStudioIntent("?view=review&sample=custom&word=1")).toEqual({ view: "home" });
     const example = new URL(buildStudioEntry({ view: "review", sampleId: "rental_trap", word: true }));
     const path = example.searchParams.get("app_path");
     expect(readStudioIntent(new URL(path!, "https://localhost").search + "&text=ignored")).toEqual({
       view: "review", sampleId: "rental_trap", word: true,
     });
+  });
+
+  it("一次性入口参数消费后清理 URL 并保留无关参数与 hash，切换标签后不残留旧样例或 Word 提示", async () => {
+    window.history.replaceState(null, "", "/?view=review&sample=intern_training_trap&word=1&ref=demo#top");
+    render(<App />);
+    expect(await screen.findByText("实习合同测试样本")).toBeInTheDocument();
+    expect(screen.getByRole("status")).toHaveTextContent("已打开同一份公开样例");
+    expect(window.location.search).toBe("?ref=demo");
+    expect(window.location.hash).toBe("#top");
+
+    // Navigate away to Laws and back to Review -> stale word banner & requestedSample must be gone
+    const nav = within(screen.getByRole("navigation", { name: "网站主导航" }));
+    vi.spyOn(api, "fetchLaws").mockResolvedValue({ total: 0, laws: [] });
+    fireEvent.click(nav.getByRole("button", { name: "法规库" }));
+    fireEvent.click(nav.getByRole("button", { name: "审阅台" }));
+    await screen.findByRole("region", { name: "风险批注" });
+    expect(screen.queryByRole("status")).not.toBeInTheDocument();
+  });
+
+  it("Pages 模式 RiskInspector 追问跳转携带当前样例 ID，Footer 跳转项补齐外链箭头", async () => {
+    config.pages = true;
+    const popup = vi.spyOn(window, "open").mockImplementation(() => null);
+    render(<App />);
+    const footer = screen.getByRole("contentinfo");
+    expect(within(footer).getByRole("button", { name: "我的合同夹 ↗" })).toBeInTheDocument();
+    expect(within(footer).getByRole("button", { name: "版本暗改对比 ↗" })).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole("button", { name: "审阅台" }));
+    await screen.findByText("实习合同测试样本");
+    fireEvent.click(screen.getByRole("button", { name: /前往魔搭在线追问/ }));
+
+    const url = new URL(String(popup.mock.calls[0]?.[0]));
+    expect(url.origin).toBe("https://www.modelscope.cn");
+    expect(url.searchParams.get("app_path")).toBe("/?view=review&sample=intern_training_trap");
+  });
+
+  it("首页在样例加载前渲染骨架占位卡避免抖动，加载后高亮押金高危语句", async () => {
+    let resolveSamples!: (val: { contracts: SampleContract[]; diff_sample: { title: string; category: "rental"; role: "tenant"; old_text: string; new_text: string } }) => void;
+    vi.spyOn(api, "fetchSamples").mockImplementation(
+      () => new Promise((r) => { resolveSamples = r; }),
+    );
+    const realDepositReview: ReviewResult = {
+      ...rentalReview,
+      clauses: [
+        clause("C01", "第一条 房间", "第一条 房间\n普通房间"),
+        clause(
+          "C03",
+          "第三条 押金退还与提前退租违约金",
+          "第三条 押金退还与提前退租违约金\n乙方须缴纳押金2600元。退房时房屋墙面、家电须恢复全新原状，否则甲方有权无条件没收全部押金。",
+        ),
+      ],
+    };
+
+    render(<App />);
+    expect(screen.getByTestId("home-showcase-skeleton")).toBeInTheDocument();
+
+    await act(async () => {
+      resolveSamples({
+        contracts: [{ ...rental, preset_review: realDepositReview }],
+        diff_sample: { title: "对比", category: "rental", role: "tenant", old_text: "旧", new_text: "新" },
+      });
+    });
+
+    const card = await screen.findByRole("button", { name: /第三条 押金退还与提前退租违约金/ });
+    const mark = card.querySelector("mark.risk-mark");
+    expect(mark).not.toBeNull();
+    expect(mark?.textContent).toContain("恢复全新原状，否则甲方有权无条件没收全部押金");
   });
 });

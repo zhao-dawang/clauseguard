@@ -140,7 +140,7 @@ export function ContractPaper({
                     onSelectClause(clause.clause_id);
                   }
                 }}
-                className={`scroll-mt-24 border-l-2 pl-4 sm:pl-5 pr-3 py-4 transition cursor-pointer focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-[#163A2E] ${accentBorder} ${surfaceClass}`}
+                className={`scroll-mt-24 border-l-2 pl-4 sm:pl-5 pr-3 py-4 transition cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-[#163A2E] ${accentBorder} ${surfaceClass}`}
               >
                 <div className="flex items-baseline justify-between gap-3 mb-1.5">
                   <div className="flex items-baseline gap-2.5 min-w-0">

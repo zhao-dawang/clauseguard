@@ -1,11 +1,12 @@
 from __future__ import annotations
 
 from contextlib import asynccontextmanager
+import logging
 from pathlib import Path
 
-from fastapi import FastAPI, HTTPException
+from fastapi import FastAPI, HTTPException, Request
 from fastapi.middleware.cors import CORSMiddleware
-from fastapi.responses import FileResponse
+from fastapi.responses import FileResponse, JSONResponse
 from fastapi.staticfiles import StaticFiles
 
 from app.api.rate_limit import SlidingWindowRateLimiter
@@ -16,6 +17,18 @@ from app.rag.corpus import load_default_corpus
 from app.rag.retriever import HybridRetriever
 
 FRONTEND_DIST_DIR = Path(__file__).resolve().parents[2] / "frontend" / "dist"
+logger = logging.getLogger(__name__)
+
+NO_STORE_API_PATHS = frozenset(
+    {
+        "/api/parse",
+        "/api/parse-images",
+        "/api/review/stream",
+        "/api/diff",
+        "/api/followup",
+        "/api/export/docx",
+    }
+)
 
 
 def create_app(settings: Settings | None = None) -> FastAPI:
@@ -37,6 +50,20 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         lifespan=lifespan,
     )
 
+    @app.middleware("http")
+    async def enforce_no_store_for_contract_data(request: Request, call_next):
+        try:
+            response = await call_next(request)
+        except Exception:
+            logger.exception("Unhandled exception while handling %s", request.url.path)
+            response = JSONResponse(
+                status_code=500,
+                content={"detail": "服务内部处理异常，请稍后重试。"},
+            )
+        if request.url.path in NO_STORE_API_PATHS:
+            response.headers["Cache-Control"] = "no-store"
+        return response
+
     app.add_middleware(
         CORSMiddleware,
         allow_origins=["*"],
@@ -44,6 +71,15 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         allow_methods=["*"],
         allow_headers=["*"],
     )
+
+    @app.exception_handler(Exception)
+    async def handle_unexpected_exception(request: Request, _exc: Exception):
+        headers = {"Cache-Control": "no-store"} if request.url.path in NO_STORE_API_PATHS else None
+        return JSONResponse(
+            status_code=500,
+            content={"detail": "服务内部处理异常，请稍后重试。"},
+            headers=headers,
+        )
 
     app.state.settings = cfg
     app.state.corpus = corpus

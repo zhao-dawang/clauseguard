@@ -15,6 +15,7 @@ const CATEGORY_TABS = [
 export function LawsView() {
   const [category, setCategory] = useState("all");
   const [query, setQuery] = useState("");
+  const [debouncedQuery, setDebouncedQuery] = useState("");
   const [laws, setLaws] = useState<LawEntry[]>([]);
   const [loading, setLoading] = useState(true);
 
@@ -22,21 +23,36 @@ export function LawsView() {
   const [attempt, setAttempt] = useState(0);
 
   useEffect(() => {
-    let active = true;
+    const timer = window.setTimeout(() => {
+      setDebouncedQuery(query);
+    }, 200);
+    return () => window.clearTimeout(timer);
+  }, [query]);
+
+  useEffect(() => {
+    const controller = new AbortController();
     setLoading(true);
     setFailed(false);
-    fetchLaws({ category, q: query })
+    fetchLaws({ category, q: debouncedQuery }, controller.signal)
       .then((res) => {
-        if (active) setLaws(res.laws);
+        if (!controller.signal.aborted) {
+          setLaws(res.laws);
+        }
       })
-      .catch(() => { if (active) setFailed(true); })
+      .catch(() => {
+        if (!controller.signal.aborted) {
+          setFailed(true);
+        }
+      })
       .finally(() => {
-        if (active) setLoading(false);
+        if (!controller.signal.aborted) {
+          setLoading(false);
+        }
       });
     return () => {
-      active = false;
+      controller.abort();
     };
-  }, [category, query, attempt]);
+  }, [category, debouncedQuery, attempt]);
 
   return (
     <main className="flex-1 px-4 sm:px-8 py-6 sm:py-8 max-w-6xl w-full mx-auto space-y-6">
@@ -93,7 +109,7 @@ export function LawsView() {
         <div role="alert" className="editorial-sheet rounded-2xl p-8 text-center text-sm">法规库加载失败，请检查连接后<button type="button" className="ml-1 underline" onClick={() => setAttempt((n) => n + 1)}>重试</button>。</div>
       ) : laws.length === 0 ? (
         <div className="editorial-sheet rounded-2xl p-8 text-center text-xs text-[#78716C]">
-          未找到包含“{query}”的内置现行法条，试试更简短的关键词。
+          未找到包含“{debouncedQuery}”的内置现行法条，试试更简短的关键词。
         </div>
       ) : (
         <div className="grid grid-cols-1 md:grid-cols-2 gap-4">

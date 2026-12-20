@@ -7,9 +7,14 @@ import re
 from collections.abc import AsyncGenerator
 from urllib.parse import quote
 
-from fastapi import APIRouter, HTTPException, Query, Request
+from fastapi import APIRouter, Depends, HTTPException, Query, Request, Response
 from fastapi.responses import StreamingResponse
 from python_multipart.multipart import MultipartParser, parse_options_header
+
+try:
+    from python_multipart.exceptions import MultipartParseError
+except ImportError:  # pragma: no cover
+    from python_multipart.multipart import MultipartParseError
 
 from app.eval.runner import run_local_eval
 from app.llm.client import LLMServiceError
@@ -34,6 +39,10 @@ from app.schemas import (
 )
 
 router = APIRouter(prefix="/api")
+
+
+def _set_no_store(response: Response) -> None:
+    response.headers["Cache-Control"] = "no-store"
 
 
 def _client_ip(request: Request) -> str:
@@ -154,40 +163,47 @@ async def _read_single_upload_in_memory(
         if in_target_file:
             file_buf.extend(data[start:end])
 
-    parser = MultipartParser(
-        boundary,
-        {
-            "on_part_begin": on_part_begin,
-            "on_header_field": on_header_field,
-            "on_header_value": on_header_value,
-            "on_header_end": on_header_end,
-            "on_headers_finished": on_headers_finished,
-            "on_part_data": on_part_data,
-        },
-    )
+    try:
+        parser = MultipartParser(
+            boundary,
+            {
+                "on_part_begin": on_part_begin,
+                "on_header_field": on_header_field,
+                "on_header_value": on_header_value,
+                "on_header_end": on_header_end,
+                "on_headers_finished": on_headers_finished,
+                "on_part_data": on_part_data,
+            },
+        )
 
-    total_received = 0
-    async for chunk in request.stream():
-        total_received += len(chunk)
-        if total_received > max_body:
-            raise HTTPException(
-                status_code=413,
-                detail=f"文件大小超过限制（最大支持 {max_bytes // (1024 * 1024)} MB），请压缩后再上传或直接粘贴文本。",
-            )
-        parser.write(chunk)
-    parser.finalize()
+        total_received = 0
+        async for chunk in request.stream():
+            total_received += len(chunk)
+            if total_received > max_body:
+                raise HTTPException(
+                    status_code=413,
+                    detail=f"文件大小超过限制（最大支持 {max_bytes // (1024 * 1024)} MB），请压缩后再上传或直接粘贴文本。",
+                )
+            parser.write(chunk)
+        parser.finalize()
+    except MultipartParseError as exc:
+        raise HTTPException(
+            status_code=422,
+            detail="上传表单格式异常，请重新选择文件。",
+        ) from exc
 
     if not found_file:
         raise HTTPException(status_code=422, detail="未检测到上传的合同文件，请重新选择。")
     return filename or "contract.txt", bytes(file_buf)
 
 
-@router.post("/parse", response_model=ParseResponse)
+@router.post("/parse", response_model=ParseResponse, dependencies=[Depends(_set_no_store)])
 async def parse_document(request: Request) -> ParseResponse:
     settings = request.app.state.settings
     filename, data = await _read_single_upload_in_memory(request, settings.max_upload_bytes)
     try:
-        text = extract_text_from_bytes(
+        text = await asyncio.to_thread(
+            extract_text_from_bytes,
             filename=filename,
             data=data,
             max_bytes=settings.max_upload_bytes,
@@ -209,7 +225,7 @@ async def parse_document(request: Request) -> ParseResponse:
     )
 
 
-@router.post("/parse-images", response_model=ParseResponse)
+@router.post("/parse-images", response_model=ParseResponse, dependencies=[Depends(_set_no_store)])
 async def parse_images(request: Request, body: ParseImagesRequest) -> ParseResponse:
     settings = request.app.state.settings
     if body.demo_mode or not settings.online_ready:
@@ -327,7 +343,7 @@ async def review_stream(request: Request, body: ReviewStreamRequest) -> Streamin
     )
 
 
-@router.post("/diff", response_model=DiffResult)
+@router.post("/diff", response_model=DiffResult, dependencies=[Depends(_set_no_store)])
 async def diff_contracts(request: Request, body: DiffRequest) -> DiffResult:
     settings = request.app.state.settings
     if len(body.old_text) > settings.max_text_chars or len(body.new_text) > settings.max_text_chars:
@@ -351,7 +367,7 @@ async def diff_contracts(request: Request, body: DiffRequest) -> DiffResult:
         raise HTTPException(status_code=exc.status_code, detail=str(exc)) from exc
 
 
-@router.post("/followup", response_model=FollowUpResponse)
+@router.post("/followup", response_model=FollowUpResponse, dependencies=[Depends(_set_no_store)])
 async def followup(request: Request, body: FollowUpRequest) -> FollowUpResponse:
     _enforce_online_rate_limit(request, body.demo_mode)
     service = request.app.state.review_service
@@ -372,7 +388,7 @@ async def export_docx(body: ExportDocxRequest) -> StreamingResponse:
     if len(result.clauses) > 200 or len(result.risks) > 200:
         raise HTTPException(status_code=422, detail="导出条款数量超出单次处理上限。")
     docx_bytes = await asyncio.to_thread(build_annotated_docx, result)
-    safe_stem = re.sub(r'[\\/:*?"<>|\r\n]+', "_", result.contract_title).strip("_")[:40] or "合同审阅报告"
+    safe_stem = re.sub(r'[\\/:*?"<>|\x00-\x1f\x7f]+', "_", result.contract_title).strip("_")[:40] or "合同审阅报告"
     filename = f"{safe_stem}_明签批注版.docx"
     encoded_name = quote(filename)
     return StreamingResponse(

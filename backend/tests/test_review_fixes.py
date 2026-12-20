@@ -200,3 +200,45 @@ def test_finding_9_remote_embedding_uses_cooldown_not_permanent_lockout():
     retriever.retrieve("押金不退", role="tenant")
     assert hasattr(retriever, "_remote_retry_after")
     assert retriever._remote_retry_after > 0
+
+
+def test_round2_malformed_multipart_returns_422_with_no_store():
+    """Round 2 #8: Malformed multipart payload must return 422 (not 500) with Cache-Control: no-store."""
+    client = TestClient(create_app(Settings(ai_api_key="")))
+    # Header line with stray CR (not followed by LF) triggers MultipartParseError in python_multipart
+    malformed_body = b"--boundary123\r\nContent-Disposition: form-data; name=\"file\"\rBadHeader\r\n\r\nhello\r\n--boundary123--\r\n"
+    resp = client.post(
+        "/api/parse",
+        content=malformed_body,
+        headers={"Content-Type": "multipart/form-data; boundary=boundary123"},
+    )
+    assert resp.status_code == 422
+    assert resp.headers["cache-control"] == "no-store"
+    assert "表单格式异常" in resp.json()["detail"]
+
+
+def test_round2_unhandled_500_returns_safe_json_with_no_store(monkeypatch):
+    """Round 2 #8: Unexpected server errors must return clean JSON 500 with Cache-Control: no-store and zero traceback leak."""
+    def explode(**_kwargs):
+        raise RuntimeError("INTERNAL_SECRET_TRACEBACK_TOKEN")
+
+    monkeypatch.setattr("app.api.routes.extract_text_from_bytes", explode)
+    client = TestClient(create_app(Settings(ai_api_key="")), raise_server_exceptions=False)
+    resp = client.post(
+        "/api/parse",
+        files={"file": ("lease.txt", "第一条 押金\n押金不退。".encode("utf-8"), "text/plain")},
+    )
+    assert resp.status_code == 500
+    assert resp.headers["cache-control"] == "no-store"
+    assert "INTERNAL_SECRET_TRACEBACK_TOKEN" not in resp.text
+    assert resp.json()["detail"] == "服务内部处理异常，请稍后重试。"
+
+
+def test_round2_api_laws_search_matches_scope_note():
+    """Round 2 #6: GET /api/laws?q=12315 must match law.scope_note consistently with Pages local search."""
+    client = TestClient(create_app(Settings(ai_api_key="")))
+    resp = client.get("/api/laws", params={"q": "12315"})
+    assert resp.status_code == 200
+    laws = resp.json()["laws"]
+    assert len(laws) >= 1
+    assert any("12315" in law["scope_note"] for law in laws)

@@ -127,7 +127,7 @@ export function SiteHeader({
                 type="button"
                 onClick={() => onSelect(item.id)}
                 aria-current={active ? "page" : undefined}
-                className={`px-2 py-1 text-xs transition ${
+                className={`whitespace-nowrap px-2 py-1 text-xs transition ${
                   active
                     ? "text-[#163A2E] font-semibold border-b-2 border-[#163A2E]"
                     : "text-[#78716C]"

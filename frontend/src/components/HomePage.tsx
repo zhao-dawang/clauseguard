@@ -33,6 +33,24 @@ const SCENARIO_META = [
   },
 ];
 
+const DEPOSIT_RISK_PATTERN =
+  /(?:退房时[^。；]*?(?:恢复全新|没收(?:全部)?押金|押金不退)[^。；]*[。；]?|[^。；]*?(?:无条件没收(?:全部)?押金|没收(?:全部)?押金|押金不退|无理由扣留押金)[^。；]*[。；]?)/;
+
+function renderHighlightedDepositText(text?: string) {
+  if (!text) return null;
+  const match = DEPOSIT_RISK_PATTERN.exec(text);
+  if (!match || match.index < 0) return text;
+  const start = match.index;
+  const end = start + match[0].length;
+  return (
+    <>
+      {text.slice(0, start)}
+      <mark className="risk-mark">{match[0]}</mark>
+      {text.slice(end)}
+    </>
+  );
+}
+
 export function HomePage({
   samples,
   lawsCount,
@@ -53,17 +71,20 @@ export function HomePage({
     <main className="legal-home flex-1 w-full">
       <div className="max-w-6xl mx-auto px-4 sm:px-8 pt-10 pb-16 sm:pt-20 sm:pb-24">
         {/* Asymmetric Editorial Magazine Hero */}
-        <section className="grid grid-cols-1 lg:grid-cols-12 gap-10 lg:gap-14 items-center">
+        <section className="grid grid-cols-1 lg:grid-cols-12 gap-8 lg:gap-12 items-center">
           <div className="lg:col-span-7 space-y-6">
             <div className="inline-flex items-center gap-2 text-xs tracking-[0.14em] uppercase text-[#163A2E] font-medium">
-              <ShieldCheck className="w-4 h-4" />
+              <ShieldCheck className="w-4 h-4 shrink-0" />
               <span>现行中国成文法 · {lawsCount} 条官方逐字核验</span>
             </div>
 
-            <h1 className="font-editorial text-[min(8.5vw,34px)] sm:text-[50px] font-bold leading-[1.2] tracking-tight text-[#1C1917]">
+            <h1
+              aria-label="签字之前，先看清每一行潜台词。"
+              className="font-editorial text-[min(8.5vw,34px)] sm:text-[48px] font-bold leading-[1.28] tracking-tight text-[#163A2E]"
+            >
               签字之前，
               <br />
-              <span className="ink-underline">先看清每一行潜台词。</span>
+              先看清每一行<span className="ink-underline">潜台词</span>。
             </h1>
 
             <p className="text-[15px] sm:text-base leading-[1.85] text-[#57534E] max-w-xl">
@@ -75,7 +96,7 @@ export function HomePage({
               <button
                 type="button"
                 onClick={onOpenImport}
-                className="review-action px-6 py-3 rounded-full bg-[#163A2E] hover:bg-[#1F4D3D] text-white text-sm font-medium inline-flex items-center gap-2 shadow-sm transition cursor-pointer"
+                className="px-6 py-3 rounded-full bg-[#163A2E] hover:bg-[#1F4D3D] active:bg-[#102B22] text-white text-sm font-medium inline-flex items-center gap-2 shadow-sm transition cursor-pointer"
               >
                 <Upload className="w-4 h-4" />
                 <span>{isPages ? "前往魔搭审阅合同 ↗" : "上传文档 / 拍照审阅"}</span>
@@ -112,78 +133,113 @@ export function HomePage({
             </div>
           </div>
 
-          {/* Right Editorial Contract Showcase Card */}
-          {depositClause && depositLaw && (
-          <div className="paper-stack lg:col-span-5">
-            <div
-              role="button"
-              tabIndex={0}
-              onClick={openDepositRisk}
-              onKeyDown={(e) => {
-                if (e.key === "Enter" || e.key === " ") {
-                  e.preventDefault();
-                  openDepositRisk();
-                }
-              }}
-              className="contract-sample group relative rounded-2xl border border-[#DFD8C8] bg-white p-6 sm:p-7 shadow-[0_24px_60px_-24px_rgba(22,58,46,0.22)] transition hover:-translate-y-0.5 cursor-pointer"
-            >
-              <div className="flex items-center justify-between gap-2 pb-3.5 border-b border-[#EFEAE0]">
-                <span className="font-editorial text-sm font-bold text-[#1C1917]">
-                  {depositClause.title}
-                </span>
-                <span className="shrink-0 text-[11px] font-semibold px-2 py-0.5 rounded bg-[#FEF2F2] text-[#B91C1C]">
-                  高危条款
-                </span>
-              </div>
-
-              <div className="py-5 space-y-3 text-sm leading-[1.9] text-[#44403C]">
-                <p>{depositText}</p>
-              </div>
-
-              {/* Official Grounded Verification Seal */}
-              <div className="law-note rounded-xl bg-[#F5F1E7] border border-[#E5DFD2] p-4 space-y-1.5">
-                <div className="flex items-center justify-between gap-2 text-xs">
-                  <span className="font-semibold text-[#163A2E]">
-                    ✓ 官方现行核验 · {depositLaw.law_name}{depositLaw.article}
+          {/* Right Editorial Contract Showcase Card (Stable Reserved Column to Prevent CLS) */}
+          <div className="lg:col-span-5">
+            {depositClause && depositLaw ? (
+              <div
+                role="button"
+                tabIndex={0}
+                onClick={openDepositRisk}
+                onKeyDown={(e) => {
+                  if (e.key === "Enter" || e.key === " ") {
+                    e.preventDefault();
+                    openDepositRisk();
+                  }
+                }}
+                className="paper-folio group relative rounded-2xl p-5 sm:p-7 cursor-pointer"
+              >
+                <div className="flex items-center justify-between gap-3 pb-3.5 border-b border-[#EFEAE0]">
+                  <span className="font-editorial text-[15px] sm:text-base font-bold text-[#163A2E] leading-snug">
+                    {depositClause.title}
                   </span>
-                  <span className="shrink-0 text-[11px] text-[#78716C]">{depositLaw.effective_date.slice(0, 7).replace("-", ".")} 施行</span>
+                  <span className="shrink-0 text-[11px] font-semibold px-2 py-0.5 rounded-full bg-[#FEF2F2] text-[#B91C1C] border border-[#FECACA]">
+                    高危条款
+                  </span>
                 </div>
-                <p className="text-xs leading-relaxed text-[#57534E]">
-                  “{depositLaw.official_text}”
-                </p>
-              </div>
 
-              <div className="mt-4 pt-3 border-t border-[#F0ECE3] flex items-center justify-between text-xs text-[#163A2E] font-medium">
-                <span>查看这条押金风险和修改建议</span>
-                <ArrowRight className="w-3.5 h-3.5 transition group-hover:translate-x-1" />
+                <div className="py-4 sm:py-5 text-[14px] sm:text-[14.5px] leading-[1.95] text-[#3B3632]">
+                  <p>{renderHighlightedDepositText(depositText)}</p>
+                </div>
+
+                {/* Official Grounded Verification Seal */}
+                <div className="law-note p-3.5 sm:p-4 space-y-1.5">
+                  <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
+                    <span className="font-semibold text-[#163A2E]">
+                      ✓ 官方现行核验 · {depositLaw.law_name}{depositLaw.article}
+                    </span>
+                    <span className="shrink-0 text-[11px] text-[#78716C]">
+                      {depositLaw.effective_date.slice(0, 7).replace("-", ".")} 施行
+                    </span>
+                  </div>
+                  <p className="text-xs leading-relaxed text-[#57534E]">
+                    “{depositLaw.official_text}”
+                  </p>
+                </div>
+
+                <div className="mt-4 pt-3 border-t border-[#F0ECE3] flex items-center justify-between text-xs text-[#163A2E] font-medium">
+                  <span>查看这条押金风险和修改建议</span>
+                  <ArrowRight className="w-3.5 h-3.5 transition group-hover:translate-x-1" />
+                </div>
               </div>
-            </div>
+            ) : (
+              <div
+                aria-hidden="true"
+                data-testid="home-showcase-skeleton"
+                className="paper-folio rounded-2xl p-5 sm:p-7 min-h-[388px] sm:min-h-[416px] flex flex-col justify-between animate-pulse"
+              >
+                <div className="flex items-center justify-between gap-3 pb-3.5 border-b border-[#EFEAE0]">
+                  <div className="h-5 w-44 rounded bg-[#EFEAE0]" />
+                  <div className="h-5 w-16 rounded-full bg-[#F5E7E4]" />
+                </div>
+
+                <div className="py-5 space-y-2.5">
+                  <div className="h-4 w-full rounded bg-[#F3EFE6]" />
+                  <div className="h-4 w-11/12 rounded bg-[#F3EFE6]" />
+                  <div className="h-4 w-4/5 rounded bg-[#F3EFE6]" />
+                </div>
+
+                <div className="law-note p-4 space-y-2">
+                  <div className="flex items-center justify-between gap-2">
+                    <div className="h-3.5 w-40 rounded bg-[#E4DDD0]" />
+                    <div className="h-3 w-16 rounded bg-[#EAE4D7]" />
+                  </div>
+                  <div className="h-3.5 w-full rounded bg-[#EAE4D7]" />
+                  <div className="h-3.5 w-5/6 rounded bg-[#EAE4D7]" />
+                </div>
+
+                <div className="mt-4 pt-3 border-t border-[#F0ECE3] flex items-center justify-between">
+                  <div className="h-3.5 w-36 rounded bg-[#EFEAE0]" />
+                  <div className="h-3.5 w-4 rounded bg-[#EFEAE0]" />
+                </div>
+              </div>
+            )}
           </div>
-          )}
         </section>
 
-        {/* Minimalist 3-Column Hairline Scenario Strip */}
+        {/* Minimalist 3-Column Scenario Strip */}
         <section
           aria-label="高频防坑场景"
-          className="mt-16 sm:mt-24 pt-10 sm:pt-12 border-t border-[#E5DFD2] grid grid-cols-1 md:grid-cols-3 gap-8 sm:gap-10"
+          className="mt-14 sm:mt-22 pt-10 sm:pt-12 border-t border-[#E5DFD2] grid grid-cols-1 md:grid-cols-3 gap-4 sm:gap-6"
         >
           {SCENARIO_META.map((item) => (
             <button
               key={item.sampleId}
               type="button"
               onClick={() => onOpenSample(item.sampleId)}
-              className="scenario group text-left space-y-2.5 cursor-pointer"
+              className="scenario-card group text-left p-5 sm:p-6 space-y-2.5 cursor-pointer flex flex-col justify-between"
             >
-              <div className="font-editorial text-xs tracking-widest text-[#8C857B]">
-                <item.icon size={23} aria-hidden="true" />
+              <div className="space-y-2.5">
+                <div className="text-[#8C6D3F]">
+                  <item.icon size={22} aria-hidden="true" />
+                </div>
+                <h2 className="font-editorial text-lg font-bold text-[#163A2E] group-hover:text-[#1F4D3D] transition">
+                  {item.title}
+                </h2>
+                <p className="text-[13px] leading-relaxed text-[#57534E]">
+                  {item.summary}
+                </p>
               </div>
-              <h2 className="font-editorial text-lg font-bold text-[#1C1917] group-hover:text-[#163A2E] transition">
-                {item.title}
-              </h2>
-              <p className="text-[13px] leading-relaxed text-[#57534E]">
-                {item.summary}
-              </p>
-              <div className="pt-1 text-xs font-medium text-[#163A2E] inline-flex items-center gap-1">
+              <div className="pt-2 text-xs font-medium text-[#163A2E] inline-flex items-center gap-1">
                 <span>{item.cta}</span>
                 <ArrowRight className="w-3.5 h-3.5 transition group-hover:translate-x-1" />
               </div>

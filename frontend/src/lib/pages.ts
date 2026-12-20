@@ -46,6 +46,18 @@ export function openStudioAt(intent: StudioIntent) {
   window.open(buildStudioEntry(intent), "_blank", "noopener,noreferrer");
 }
 
+export function openStudioSampleReview(sampleId?: string) {
+  if (sampleId && isPublicSample(sampleId)) {
+    openStudioAt({ view: "review", sampleId, word: false });
+    return;
+  }
+  openStudio();
+}
+
 export function openStudioSampleWord(sampleId: string) {
-  if (isPublicSample(sampleId)) openStudioAt({ view: "review", sampleId, word: true });
+  if (isPublicSample(sampleId)) {
+    openStudioAt({ view: "review", sampleId, word: true });
+    return;
+  }
+  openStudio();
 }

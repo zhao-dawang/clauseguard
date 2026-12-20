@@ -12,6 +12,7 @@ from app.rag.parser import (
     UnsupportedFileTypeError,
     extract_text_from_bytes,
     infer_contract_context,
+    normalize_text,
     split_clauses,
 )
 
@@ -99,3 +100,11 @@ def test_auto_detects_intern_agreement_and_rental_category():
     assert r_cat == "rental"
     assert r_role == "tenant"
     assert r_intern is False
+
+
+def test_normalize_text_sanitizes_xml_control_characters():
+    raw = "第一条\x00押金\x0b第二行\x0c第三行\x07\x1f\x7f正常文字"
+    cleaned = normalize_text(raw)
+    assert cleaned == "第一条押金\n第二行\n第三行正常文字"
+    for ch in ("\x00", "\x07", "\x0b", "\x0c", "\x1f", "\x7f"):
+        assert ch not in cleaned

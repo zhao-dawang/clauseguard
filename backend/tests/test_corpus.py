@@ -54,3 +54,11 @@ def test_corpus_search_filters_by_category_and_keyword():
     assert any(law.law_id == "ZFLZ-2025-10" for law in rental_deposit)
     consumer_prepay = corpus.search(category="consumer_service", q="预付款")
     assert any(law.law_id == "XBF-TL-2024-22" for law in consumer_prepay)
+
+
+def test_corpus_search_matches_scope_note_keywords():
+    corpus = load_default_corpus()
+    hits_12315 = corpus.search(q="12315")
+    assert any("12315" in law.scope_note for law in hits_12315)
+    hits_12345 = corpus.search(q="12345")
+    assert any("12345" in law.scope_note for law in hits_12345)

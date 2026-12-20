@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import io
+import re
 from datetime import datetime
 
 from docx import Document
@@ -23,6 +24,20 @@ INK_MUTED = RGBColor(0x6B, 0x65, 0x5E)
 FOREST = RGBColor(0x16, 0x3A, 0x2E)
 CRIMSON = RGBColor(0xB9, 0x1C, 0x1C)
 AMBER = RGBColor(0xB4, 0x53, 0x09)
+
+_ILLEGAL_XML_CTRL_RE = re.compile(r"[\x00-\x08\x0e-\x1f\x7f\ufffe\uffff]")
+
+
+def _xml_safe(text: str) -> str:
+    if not text:
+        return ""
+    cleaned = (
+        text.replace("\r\n", "\n")
+        .replace("\r", "\n")
+        .replace("\x0b", "\n")
+        .replace("\x0c", "\n")
+    )
+    return _ILLEGAL_XML_CTRL_RE.sub("", cleaned)
 
 
 def _set_run_font(run, *, size: float = 10.5, bold: bool = False, color: RGBColor = INK_DARK) -> None:
@@ -70,7 +85,7 @@ def _add_styled_paragraph(
         p.paragraph_format.left_indent = Pt(left_indent_pt)
     if shading:
         _shade_paragraph(p, shading)
-    run = p.add_run(text)
+    run = p.add_run(_xml_safe(text))
     _set_run_font(run, size=size, bold=bold, color=color)
     return p
 
@@ -185,8 +200,9 @@ def build_annotated_docx(result: ReviewResult) -> bytes:
         shading="F5F1E7",
     )
 
-    # Key facts table
-    if result.key_facts:
+    # Key facts table (capped at 8 columns to prevent malformed wide tables)
+    key_facts = result.key_facts[:8]
+    if key_facts:
         _add_styled_paragraph(
             doc,
             "一、合同核心要素速览",
@@ -196,18 +212,18 @@ def build_annotated_docx(result: ReviewResult) -> bytes:
             space_before=4,
             space_after=4,
         )
-        table = doc.add_table(rows=1, cols=len(result.key_facts))
+        table = doc.add_table(rows=1, cols=len(key_facts))
         table.autofit = True
-        for idx, fact in enumerate(result.key_facts):
+        for idx, fact in enumerate(key_facts):
             cell = table.rows[0].cells[idx]
             _set_cell_shading(cell, "FBF9F5")
             p1 = cell.paragraphs[0]
             p1.paragraph_format.space_after = Pt(2)
-            r1 = p1.add_run(fact.label)
+            r1 = p1.add_run(_xml_safe(fact.label))
             _set_run_font(r1, size=8.5, color=INK_MUTED)
             p2 = cell.add_paragraph()
             p2.paragraph_format.space_after = Pt(0)
-            r2 = p2.add_run(fact.value)
+            r2 = p2.add_run(_xml_safe(fact.value))
             _set_run_font(r2, size=10.0, bold=True, color=INK_DARK)
 
     # Role boundary notice (e.g. student intern)

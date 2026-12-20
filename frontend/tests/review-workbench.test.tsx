@@ -161,7 +161,7 @@ describe("ClauseGuard Editorial Website & ReviewWorkbench", () => {
 
     // Editorial magazine hero renders first
     await waitFor(() => {
-      expect(screen.getByText(/先看清每一行潜台词/)).toBeInTheDocument();
+      expect(screen.getByRole("heading", { level: 1, name: /先看清每一行潜台词/ })).toBeInTheDocument();
     });
 
     // Click through to the rental sample review workbench
@@ -220,7 +220,9 @@ describe("ClauseGuard Editorial Website & ReviewWorkbench", () => {
     );
 
     render(<App />);
-    await waitFor(() => expect(screen.getByText(/先看清每一行潜台词/)).toBeInTheDocument());
+    await waitFor(() =>
+      expect(screen.getByRole("heading", { level: 1, name: /先看清每一行潜台词/ })).toBeInTheDocument(),
+    );
     fireEvent.click(screen.getByRole("button", { name: /直接体验租房高危样例/ }));
 
     await waitFor(() => expect(screen.getByText("2600元/月 · 押一付三")).toBeInTheDocument());
@@ -295,7 +297,7 @@ describe("ClauseGuard Editorial Website & ReviewWorkbench", () => {
 
     render(<App />);
     await waitFor(() => {
-      expect(screen.getByText(/先看清每一行潜台词/)).toBeInTheDocument();
+      expect(screen.getByRole("heading", { level: 1, name: /先看清每一行潜台词/ })).toBeInTheDocument();
     });
 
     // Open import modal from hero CTA and test single-entry photo/album chooser
@@ -384,7 +386,7 @@ describe("ClauseGuard Editorial Website & ReviewWorkbench", () => {
 
     render(<App />);
     await waitFor(() => {
-      expect(screen.getByText(/先看清每一行潜台词/)).toBeInTheDocument();
+      expect(screen.getByRole("heading", { level: 1, name: /先看清每一行潜台词/ })).toBeInTheDocument();
     });
 
     // Open import modal and start slow custom review
@@ -436,7 +438,7 @@ describe("Bidirectional clause and risk navigation", () => {
     );
   }
 
-  it("selects each risk independently, finds exact clause despite duplicated body, and preserves selected duplicate on return", () => {
+  it("selects each risk independently, keeps desktop focus on clause without hijacking to inspector, and preserves selected duplicate", () => {
     openWorkbench();
     const box = screen.getByRole("region", { name: "风险批注" });
     const cards = within(box);
@@ -450,10 +452,73 @@ describe("Bidirectional clause and risk navigation", () => {
     expect(article).toHaveAttribute("aria-pressed", "true");
     expect(document.querySelector("[data-clause-id='C03']")).toHaveAttribute("aria-pressed", "false");
     fireEvent.keyDown(article!, { key: "Enter" });
-    expect(box).toHaveFocus();
+    // On desktop (>=1024px), focus stays on the clause instead of being hijacked to inspector
+    expect(article).toHaveFocus();
     expect(risk).toHaveAttribute("aria-current", "true");
     fireEvent.click(cards.getByRole("button", { name: "下一条风险" }));
     expect(cards.getByRole("heading", { name: "房屋大修责任转嫁租客" })).toBeInTheDocument();
+  });
+
+  it("moves focus to inspector on mobile viewport (<1024px) when selecting a risky clause", () => {
+    const origMatchMedia = window.matchMedia;
+    Object.defineProperty(window, "matchMedia", {
+      writable: true,
+      configurable: true,
+      value: vi.fn().mockImplementation((query: string) => ({
+        matches: query.includes("1023px"),
+        media: query,
+        onchange: null,
+        addListener: vi.fn(),
+        removeListener: vi.fn(),
+        addEventListener: vi.fn(),
+        removeEventListener: vi.fn(),
+        dispatchEvent: vi.fn(),
+      })),
+    });
+    try {
+      openWorkbench();
+      const box = screen.getByRole("region", { name: "风险批注" });
+      const article = document.querySelector("[data-clause-id='C01']") as HTMLElement;
+      article.focus();
+      fireEvent.keyDown(article, { key: "Enter" });
+      expect(box).toHaveFocus();
+    } finally {
+      Object.defineProperty(window, "matchMedia", {
+        writable: true,
+        configurable: true,
+        value: origMatchMedia,
+      });
+    }
+  });
+
+  it("focuses inspector with preventScroll once on initialClauseId and never steals focus again when clicking back on desktop", () => {
+    const onConsumeRequestedSample = vi.fn();
+    render(
+      <ReviewWorkbench
+        samples={MOCK_SAMPLES}
+        initialSampleId="rental_trap"
+        initialClauseId="C02"
+        onConsumeRequestedSample={onConsumeRequestedSample}
+        demoMode
+        onToggleDemoMode={() => {}}
+        onOpenImport={() => {}}
+      />,
+    );
+    const box = screen.getByRole("region", { name: "风险批注" });
+    expect(onConsumeRequestedSample).toHaveBeenCalledTimes(1);
+    expect(box).toHaveFocus();
+    expect(within(box).getByRole("heading", { name: "房屋大修责任转嫁租客" })).toBeInTheDocument();
+
+    // Clicking C01 then returning to C02 on desktop must keep focus on C02 (no re-hijack)
+    const c1 = document.querySelector("[data-clause-id='C01']") as HTMLElement;
+    const c2 = document.querySelector("[data-clause-id='C02']") as HTMLElement;
+    c1.focus();
+    fireEvent.click(c1);
+    expect(c1).toHaveFocus();
+    c2.focus();
+    fireEvent.click(c2);
+    expect(c2).toHaveFocus();
+    expect(box).not.toHaveFocus();
   });
 
   it("does not leave selection pinned to a clause hidden by the risk filter or reused by a replacement report", () => {

@@ -39,10 +39,13 @@ export async function fetchSamples(): Promise<SamplesPayload> {
   return res.json();
 }
 
-export async function fetchLaws(params?: {
-  category?: string;
-  q?: string;
-}): Promise<{ total: number; laws: LawEntry[] }> {
+export async function fetchLaws(
+  params?: {
+    category?: string;
+    q?: string;
+  },
+  signal?: AbortSignal,
+): Promise<{ total: number; laws: LawEntry[] }> {
   if (isPages) {
     const category = params?.category;
     const term = params?.q?.trim().toLowerCase();
@@ -57,15 +60,15 @@ export async function fetchLaws(params?: {
   if (params?.category && params.category !== "all") search.set("category", params.category);
   if (params?.q?.trim()) search.set("q", params.q.trim());
   const qs = search.toString();
-  const res = await fetch(`/api/laws${qs ? `?${qs}` : ""}`);
+  const res = await fetch(`/api/laws${qs ? `?${qs}` : ""}`, { signal });
   if (!res.ok) throw new Error("加载现行官方成文法库失败。");
   return res.json();
 }
 
-export async function parseDocument(file: File): Promise<ParseResponse> {
+export async function parseDocument(file: File, signal?: AbortSignal): Promise<ParseResponse> {
   const fd = new FormData();
   fd.append("file", file);
-  const res = await fetch("/api/parse", { method: "POST", body: fd });
+  const res = await fetch("/api/parse", { method: "POST", body: fd, signal });
   if (!res.ok) {
     throw new Error(await extractErrorDetail(res, "解析合同文件失败，请检查格式后重试。"));
   }
@@ -75,9 +78,11 @@ export async function parseDocument(file: File): Promise<ParseResponse> {
 export async function parseContractImages(
   images: string[],
   demoMode: boolean,
+  signal?: AbortSignal,
 ): Promise<ParseResponse> {
   const res = await fetch("/api/parse-images", {
     method: "POST",
+    signal,
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify({ images, demo_mode: demoMode }),
   });
@@ -188,16 +193,20 @@ export async function runDiff(params: {
   return res.json();
 }
 
-export async function askFollowUp(params: {
-  question: string;
-  clauses: ClauseItem[];
-  risks: RiskItem[];
-  user_role: UserRole;
-  contract_type: ContractCategory;
-  demo_mode: boolean;
-}): Promise<FollowUpResponse> {
+export async function askFollowUp(
+  params: {
+    question: string;
+    clauses: ClauseItem[];
+    risks: RiskItem[];
+    user_role: UserRole;
+    contract_type: ContractCategory;
+    demo_mode: boolean;
+  },
+  signal?: AbortSignal,
+): Promise<FollowUpResponse> {
   const res = await fetch("/api/followup", {
     method: "POST",
+    signal,
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify(params),
   });

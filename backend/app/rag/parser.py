@@ -52,8 +52,18 @@ class CorruptedDocumentError(DocumentParseError):
     status_code: int = 422
 
 
+_ILLEGAL_XML_CTRL_RE = re.compile(r"[\x00-\x08\x0e-\x1f\x7f]")
+
+
 def normalize_text(text: str) -> str:
-    cleaned = text.replace("\r\n", "\n").replace("\r", "\n").replace("\ufeff", "")
+    cleaned = (
+        text.replace("\r\n", "\n")
+        .replace("\r", "\n")
+        .replace("\x0b", "\n")
+        .replace("\x0c", "\n")
+        .replace("\ufeff", "")
+    )
+    cleaned = _ILLEGAL_XML_CTRL_RE.sub("", cleaned)
     lines = [re.sub(r"[ \t\u3000]+", " ", line).strip() for line in cleaned.split("\n")]
     out_lines: list[str] = []
     blank_run = 0

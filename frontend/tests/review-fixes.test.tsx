@@ -161,7 +161,9 @@ describe("Code Review Fixes (Findings #1, #10, #11)", () => {
     );
 
     render(<App />);
-    await waitFor(() => expect(screen.getByText(/先看清每一行潜台词/)).toBeInTheDocument());
+    await waitFor(() =>
+      expect(screen.getByRole("heading", { level: 1, name: /先看清每一行潜台词/ })).toBeInTheDocument(),
+    );
     fireEvent.click(screen.getByRole("button", { name: /直接体验租房高危样例/ }));
     await waitFor(() => expect(screen.getByText("租房风险A")).toBeInTheDocument());
 
@@ -227,5 +229,73 @@ describe("Code Review Fixes (Findings #1, #10, #11)", () => {
     fireEvent.click(screen.getByRole("button", { name: /开始审阅/ }));
     expect(submitted[1].contract_type).toBe("auto");
     expect(submitted[1].user_role).toBe("auto");
+  });
+
+  it("preserves active sample and selection when switching to Laws tab and returning to Review tab", async () => {
+    const sampleA: SampleContract = {
+      sample_id: "rental_trap",
+      title: "租房合同A",
+      badge: "租房",
+      category: "rental",
+      role: "tenant",
+      description: "A",
+      text: "第一条 条款\n正文内容。",
+      preset_review: makeReview("租房合同A", "租房风险A"),
+    };
+    const sampleB: SampleContract = {
+      sample_id: "employment_offer_trap",
+      title: "毕业入职合同B",
+      badge: "入职",
+      category: "employment",
+      role: "employee",
+      description: "B",
+      text: "第一条 条款\n正文内容。",
+      preset_review: makeReview("毕业入职合同B", "毕业入职风险B"),
+    };
+
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (url: string) => {
+        if (url.includes("/api/health")) {
+          return new Response(
+            JSON.stringify({ status: "ok", mode: "demo_only", laws_count: 40, retrieval_engine: "RRF" }),
+            { status: 200 },
+          );
+        }
+        if (url.includes("/api/samples")) {
+          return new Response(
+            JSON.stringify({ contracts: [sampleA, sampleB], diff_sample: MOCK_DIFF_SAMPLE }),
+            { status: 200 },
+          );
+        }
+        if (url.includes("/api/laws")) {
+          return new Response(
+            JSON.stringify({ total: 0, laws: [] }),
+            { status: 200 },
+          );
+        }
+        return new Response("{}", { status: 200 });
+      }),
+    );
+
+    render(<App />);
+    await waitFor(() =>
+      expect(screen.getByRole("heading", { level: 1, name: /先看清每一行潜台词/ })).toBeInTheDocument(),
+    );
+
+    fireEvent.click(screen.getByRole("button", { name: /直接体验租房高危样例/ }));
+    await waitFor(() => expect(screen.getByText("租房风险A")).toBeInTheDocument());
+
+    // Switch to employment sample
+    fireEvent.click(screen.getByRole("button", { name: "毕业入职样例" }));
+    await waitFor(() => expect(screen.getByText("毕业入职风险B")).toBeInTheDocument());
+
+    // Visit Laws tab then return to Review tab
+    fireEvent.click(screen.getByRole("button", { name: "法规库" }));
+    await waitFor(() => expect(screen.getByPlaceholderText(/搜关键词/)).toBeInTheDocument());
+
+    fireEvent.click(screen.getByRole("button", { name: "审阅台" }));
+    await waitFor(() => expect(screen.getByText("毕业入职风险B")).toBeInTheDocument());
+    expect(screen.queryByText("租房风险A")).not.toBeInTheDocument();
   });
 });

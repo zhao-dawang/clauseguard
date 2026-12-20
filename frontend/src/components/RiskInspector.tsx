@@ -1,4 +1,4 @@
-import { isPages, openStudio } from "../lib/pages";
+import { isPages, openStudioSampleReview } from "../lib/pages";
 import {
   Check,
   ChevronDown,
@@ -6,14 +6,16 @@ import {
   ChevronRight,
   ChevronUp,
   Copy,
+  ExternalLink,
   Send,
 } from "lucide-react";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { askFollowUp } from "../lib/api";
 import type { FollowUpResponse, ReviewResult, RiskItem } from "../types/api";
 
 interface RiskInspectorProps {
   result: ReviewResult;
+  sampleId?: string;
   selectedClauseId: string | null;
   selectedRiskIndex: number;
   onSelectRisk: (riskIndex: number) => void;
@@ -25,6 +27,7 @@ type InspectorTab = "summary" | "laws" | "negotiate";
 
 export function RiskInspector({
   result,
+  sampleId,
   selectedClauseId,
   selectedRiskIndex,
   onSelectRisk,
@@ -38,15 +41,38 @@ export function RiskInspector({
   const [asking, setAsking] = useState(false);
   const [followUpAnswer, setFollowUpAnswer] = useState<FollowUpResponse | null>(null);
   const [followUpError, setFollowUpError] = useState<string | null>(null);
+  const copyTimerRef = useRef<number | null>(null);
+  const followUpAbortRef = useRef<AbortController | null>(null);
+  const followUpSeqRef = useRef<number>(0);
 
-  // Reset contract-specific Q&A and active tab whenever contract switches
+  // Reset contract-specific Q&A, copy state, and active tab whenever contract switches
   useEffect(() => {
+    followUpSeqRef.current += 1;
+    followUpAbortRef.current?.abort();
+    followUpAbortRef.current = null;
+    if (copyTimerRef.current !== null) {
+      window.clearTimeout(copyTimerRef.current);
+      copyTimerRef.current = null;
+    }
     setActiveTab("summary");
+    setCopiedId(null);
     setFollowUpOpen(false);
     setQuestion("");
+    setAsking(false);
     setFollowUpAnswer(null);
     setFollowUpError(null);
   }, [result]);
+
+  useEffect(() => {
+    return () => {
+      followUpSeqRef.current += 1;
+      followUpAbortRef.current?.abort();
+      followUpAbortRef.current = null;
+      if (copyTimerRef.current !== null) {
+        window.clearTimeout(copyTimerRef.current);
+      }
+    };
+  }, []);
 
   // Default back to concise summary view when jumping to another clause
   useEffect(() => {
@@ -66,8 +92,14 @@ export function RiskInspector({
   const handleCopy = async (id: string, text: string) => {
     try {
       await navigator.clipboard.writeText(text);
+      if (copyTimerRef.current !== null) {
+        window.clearTimeout(copyTimerRef.current);
+      }
       setCopiedId(id);
-      setTimeout(() => setCopiedId(null), 1800);
+      copyTimerRef.current = window.setTimeout(() => {
+        copyTimerRef.current = null;
+        setCopiedId(null);
+      }, 1800);
     } catch {
       // Fallback ignored in headless tests
     }
@@ -75,22 +107,35 @@ export function RiskInspector({
 
   const handleFollowUp = async () => {
     if (!question.trim() || asking) return;
+    followUpAbortRef.current?.abort();
+    const controller = new AbortController();
+    followUpAbortRef.current = controller;
+    const reqSeq = ++followUpSeqRef.current;
+
     setAsking(true);
     setFollowUpError(null);
     try {
-      const resp = await askFollowUp({
-        question: question.trim(),
-        clauses: result.clauses,
-        risks: result.risks,
-        user_role: result.effective_role,
-        contract_type: result.effective_category,
-        demo_mode: demoMode,
-      });
+      const resp = await askFollowUp(
+        {
+          question: question.trim(),
+          clauses: result.clauses,
+          risks: result.risks,
+          user_role: result.effective_role,
+          contract_type: result.effective_category,
+          demo_mode: demoMode,
+        },
+        controller.signal,
+      );
+      if (followUpSeqRef.current !== reqSeq || controller.signal.aborted) return;
       setFollowUpAnswer(resp);
     } catch (err) {
+      if (followUpSeqRef.current !== reqSeq || controller.signal.aborted) return;
       setFollowUpError(err instanceof Error ? err.message : "追问失败，请稍后重试。");
     } finally {
-      setAsking(false);
+      if (followUpSeqRef.current === reqSeq) {
+        followUpAbortRef.current = null;
+        setAsking(false);
+      }
     }
   };
 
@@ -199,7 +244,7 @@ export function RiskInspector({
               <button
                 type="button"
                 onClick={onShowOriginal}
-                className="mt-2 inline-flex items-center rounded-md py-2 text-xs font-semibold text-[#163A2E] underline underline-offset-4 focus-visible:ring-2 focus-visible:ring-[#163A2E]"
+                className="mt-2 inline-flex items-center rounded-md py-2 text-xs font-semibold text-[#163A2E] underline underline-offset-4 cursor-pointer"
               >
                 查看对应原文
               </button>
@@ -383,11 +428,21 @@ export function RiskInspector({
       <div className="pt-3.5 border-t border-[#EAE4D8]">
         <button
           type="button"
-          onClick={isPages ? openStudio : () => setFollowUpOpen((v) => !v)}
+          onClick={
+            isPages
+              ? () => openStudioSampleReview(sampleId)
+              : () => setFollowUpOpen((v) => !v)
+          }
           className="w-full flex items-center justify-between text-xs text-[#57534E] hover:text-[#163A2E] cursor-pointer"
         >
           <span>{isPages ? "前往魔搭在线追问 ↗" : "针对这份合同继续追问"}</span>
-          {followUpOpen ? <ChevronUp className="w-3.5 h-3.5" /> : <ChevronDown className="w-3.5 h-3.5" />}
+          {isPages ? (
+            <ExternalLink className="w-3.5 h-3.5" aria-hidden="true" />
+          ) : followUpOpen ? (
+            <ChevronUp className="w-3.5 h-3.5" />
+          ) : (
+            <ChevronDown className="w-3.5 h-3.5" />
+          )}
         </button>
 
         {followUpOpen && (

@@ -5,7 +5,11 @@ import { DiffView } from "./components/DiffView";
 import { HomePage } from "./components/HomePage";
 import { ImportModal } from "./components/ImportModal";
 import { LawsView } from "./components/LawsView";
-import { ReviewWorkbench, type PendingSubmission } from "./components/ReviewWorkbench";
+import {
+  ReviewWorkbench,
+  type PendingSubmission,
+  type ReviewWorkbenchSnapshot,
+} from "./components/ReviewWorkbench";
 import { SiteFooter } from "./components/SiteFooter";
 import { SiteHeader } from "./components/SiteHeader";
 import { fetchHealth, fetchSamples } from "./lib/api";
@@ -37,7 +41,13 @@ export default function App() {
   useEffect(() => {
     const syncVault = (event: StorageEvent) => {
       if (event.storageArea === window.localStorage && (event.key === VAULT_STORAGE_KEY || event.key === null)) {
-        setVaultRecords(loadContractVault());
+        const nextRecords = loadContractVault();
+        setVaultRecords(nextRecords);
+        const nextIds = new Set(nextRecords.map((r) => r.id));
+        setRequestedVaultRecord((prev) => (prev && !nextIds.has(prev.id) ? null : prev));
+        setWorkbenchSnapshot((prev) =>
+          prev?.vaultRecordId && !nextIds.has(prev.vaultRecordId) ? null : prev,
+        );
       }
     };
     window.addEventListener("storage", syncVault);
@@ -48,9 +58,33 @@ export default function App() {
   const [requestedSample, setRequestedSample] = useState<{ id: string; clauseId?: string } | null>(
     entry.view === "review" ? { id: entry.sampleId } : null,
   );
+  const [wordEntrySampleId, setWordEntrySampleId] = useState<string | undefined>(
+    entry.view === "review" && entry.word ? entry.sampleId : undefined,
+  );
   const [requestedVaultRecord, setRequestedVaultRecord] =
     useState<SavedContractRecord | null>(null);
   const [pendingSubmission, setPendingSubmission] = useState<PendingSubmission | null>(null);
+  const [workbenchSnapshot, setWorkbenchSnapshot] = useState<ReviewWorkbenchSnapshot | null>(null);
+
+  // Strip consumed one-shot Studio entry params so refreshing later won't pull users back
+  useEffect(() => {
+    if (isPages || entry.view === "home") return;
+    const url = new URL(window.location.href);
+    let changed = false;
+    for (const key of ["view", "sample", "word"]) {
+      if (url.searchParams.has(key)) {
+        url.searchParams.delete(key);
+        changed = true;
+      }
+    }
+    if (changed) {
+      window.history.replaceState(
+        window.history.state,
+        "",
+        `${url.pathname}${url.search}${url.hash}`,
+      );
+    }
+  }, [entry]);
 
   useEffect(() => {
     let active = true;
@@ -74,12 +108,16 @@ export default function App() {
   const openImport = () => isPages ? openStudioAt({ view: "import" }) : setImportOpen(true);
   const selectTab = (tab: NavTab) => {
     if (isPages && (tab === "diff" || tab === "vault")) return openStudioAt({ view: tab });
+    if (tab !== "review") {
+      setWordEntrySampleId(undefined);
+    }
     setActiveTab(tab);
     window.scrollTo?.({ top: 0, behavior: "smooth" });
   };
 
   const handleOpenSample = (sampleId: string, clauseId?: string) => {
     setRequestedVaultRecord(null);
+    setWordEntrySampleId(undefined);
     setRequestedSample({ id: sampleId, clauseId });
     setActiveTab("review");
     window.scrollTo?.({ top: 0, behavior: "smooth" });
@@ -87,6 +125,7 @@ export default function App() {
 
   const handleOpenVaultRecord = (record: SavedContractRecord) => {
     setRequestedSample(null);
+    setWordEntrySampleId(undefined);
     setRequestedVaultRecord(record);
     setActiveTab("review");
     window.scrollTo?.({ top: 0, behavior: "smooth" });
@@ -94,15 +133,18 @@ export default function App() {
 
   const handleImportSubmit = (payload: PendingSubmission) => {
     setRequestedSample(null);
+    setWordEntrySampleId(undefined);
     setRequestedVaultRecord(null);
+    setWorkbenchSnapshot(null);
     setPendingSubmission(payload);
     setActiveTab("review");
     window.scrollTo?.({ top: 0, behavior: "smooth" });
   };
 
-  const handleSavedToVault = (result: ReviewResult, sourceText: string) => {
-    const { records } = saveContractToVault(result, sourceText);
+  const handleSavedToVault = (result: ReviewResult, sourceText: string): string => {
+    const { record, records } = saveContractToVault(result, sourceText);
     setVaultRecords(records);
+    return record.id;
   };
 
   const handleDeleteVaultRecord = (id: string) => {
@@ -110,11 +152,13 @@ export default function App() {
     if (requestedVaultRecord?.id === id) {
       setRequestedVaultRecord(null);
     }
+    setWorkbenchSnapshot((prev) => (prev?.vaultRecordId === id ? null : prev));
   };
 
   const handleClearVault = () => {
     setVaultRecords(clearContractVault());
     setRequestedVaultRecord(null);
+    setWorkbenchSnapshot((prev) => (prev?.activeSampleId === "custom" ? null : prev));
   };
 
   return (
@@ -153,10 +197,15 @@ export default function App() {
           samples={samples}
           initialSampleId={requestedSample?.id}
           initialClauseId={requestedSample?.clauseId}
-          wordEntrySampleId={entry.view === "review" && entry.word ? entry.sampleId : undefined}
+          onConsumeRequestedSample={() => setRequestedSample(null)}
+          wordEntrySampleId={wordEntrySampleId}
+          onConsumeWordEntry={() => setWordEntrySampleId(undefined)}
           initialVaultRecord={requestedVaultRecord}
+          onConsumeVaultRecord={() => setRequestedVaultRecord(null)}
           pendingSubmission={pendingSubmission}
           onConsumePending={() => setPendingSubmission(null)}
+          initialSnapshot={workbenchSnapshot}
+          onSnapshotChange={setWorkbenchSnapshot}
           onSavedToVault={handleSavedToVault}
           vaultCount={isPages ? 0 : vaultRecords.length}
           onOpenVault={() => selectTab("vault")}

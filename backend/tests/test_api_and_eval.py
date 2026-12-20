@@ -68,6 +68,7 @@ def test_all_core_rest_and_sse_endpoints():
         files={"file": ("lease.txt", txt_bytes, "text/plain")},
     )
     assert p_ok.status_code == 200
+    assert p_ok.headers["cache-control"] == "no-store"
     assert p_ok.json()["clause_count"] >= 1
 
     # /api/parse — scanned PDF returns 422
@@ -80,6 +81,7 @@ def test_all_core_rest_and_sse_endpoints():
         files={"file": ("scan.pdf", buf.getvalue(), "application/pdf")},
     )
     assert p_scan.status_code == 422
+    assert p_scan.headers["cache-control"] == "no-store"
     assert "扫描" in p_scan.json()["detail"]
 
     # /api/parse — oversized >5MB returns 413
@@ -88,6 +90,15 @@ def test_all_core_rest_and_sse_endpoints():
         files={"file": ("big.txt", b"x" * (5 * 1024 * 1024 + 5), "text/plain")},
     )
     assert p_big.status_code == 413
+    assert p_big.headers["cache-control"] == "no-store"
+
+    # /api/parse-images — demo mode returns 422 with no-store
+    pi_demo = client.post(
+        "/api/parse-images",
+        json={"images": ["data:image/png;base64,iVBORw0KGgo="], "demo_mode": True},
+    )
+    assert pi_demo.status_code == 422
+    assert pi_demo.headers["cache-control"] == "no-store"
 
     # /api/review/stream — SSE stages + final result
     with client.stream(
@@ -127,6 +138,7 @@ def test_all_core_rest_and_sse_endpoints():
         },
     )
     assert diff_resp.status_code == 200
+    assert diff_resp.headers["cache-control"] == "no-store"
     assert diff_resp.json()["substantive_change_count"] == 1
 
     # /api/followup
@@ -142,7 +154,28 @@ def test_all_core_rest_and_sse_endpoints():
         },
     )
     assert fu_resp.status_code == 200
+    assert fu_resp.headers["cache-control"] == "no-store"
     assert len(fu_resp.json()["citations"]) >= 1
+
+    # /api/export/docx
+    docx_resp = client.post("/api/export/docx", json={"result": result_events[0]})
+    assert docx_resp.status_code == 200
+    assert docx_resp.headers["cache-control"] == "no-store"
+
+
+def test_parse_images_online_success_sets_no_store_header():
+    app = create_app(Settings(ai_api_key="sk-fake-online", rate_limit_per_hour=10))
+    app.state.review_service.extract_text_from_images = AsyncMock(
+        return_value="第一条 押金\n退房时房东无正当理由不得扣押金。"
+    )
+    client = TestClient(app)
+    resp = client.post(
+        "/api/parse-images",
+        json={"images": ["data:image/png;base64,iVBORw0KGgo="], "demo_mode": False},
+    )
+    assert resp.status_code == 200
+    assert resp.headers["cache-control"] == "no-store"
+    assert resp.json()["clause_count"] >= 1
 
 
 def test_rate_limiter_enforces_online_limit_and_exempts_demo_and_eval():

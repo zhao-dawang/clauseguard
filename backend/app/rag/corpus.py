@@ -74,6 +74,7 @@ class LawCorpus:
                         law.article,
                         law.official_text,
                         law.plain_summary,
+                        law.scope_note,
                         " ".join(law.risk_patterns),
                     ]
                 ).lower()

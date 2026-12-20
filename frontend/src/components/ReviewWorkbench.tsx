@@ -21,15 +21,30 @@ export interface PendingSubmission {
   contract_type: ContractCategory;
 }
 
+export interface ReviewWorkbenchSnapshot {
+  activeSampleId: string;
+  result: ReviewResult;
+  selection: { clauseId: string | null; riskIndex: number };
+  onlyRisky: boolean;
+  lastSubmission: PendingSubmission | null;
+  vaultRecordId: string | null;
+  storageWarning: boolean;
+}
+
 interface ReviewWorkbenchProps {
   samples: SampleContract[];
   initialSampleId?: string | null;
   initialClauseId?: string;
+  onConsumeRequestedSample?: () => void;
   wordEntrySampleId?: string;
+  onConsumeWordEntry?: () => void;
   initialVaultRecord?: SavedContractRecord | null;
+  onConsumeVaultRecord?: () => void;
   pendingSubmission?: PendingSubmission | null;
   onConsumePending?: () => void;
-  onSavedToVault?: (result: ReviewResult, sourceText: string) => void;
+  initialSnapshot?: ReviewWorkbenchSnapshot | null;
+  onSnapshotChange?: (snapshot: ReviewWorkbenchSnapshot | null) => void;
+  onSavedToVault?: (result: ReviewResult, sourceText: string) => string | void;
   vaultCount?: number;
   onOpenVault?: () => void;
   demoMode: boolean;
@@ -46,7 +61,17 @@ const ROLE_LABELS: Record<UserRole, string> = {
 };
 
 type SelectedRisk = { clauseId: string | null; riskIndex: number };
-type ReviewJump = { pane: "inspector" } | { pane: "paper"; clauseId: string; moveFocus: boolean };
+type ReviewJump =
+  | { pane: "inspector"; scroll?: boolean }
+  | { pane: "paper"; clauseId: string; moveFocus: boolean };
+
+function isMobileViewport(): boolean {
+  if (typeof window === "undefined") return false;
+  if (typeof window.matchMedia === "function") {
+    return window.matchMedia("(max-width: 1023px)").matches;
+  }
+  return window.innerWidth < 1024;
+}
 
 function riskSelection(report: ReviewResult, clauseId?: string | null, preferred = -1): SelectedRisk {
   const target = report.clauses.find((clause) => clause.clause_id === clauseId)?.clause_id
@@ -67,10 +92,15 @@ export function ReviewWorkbench({
   samples,
   initialSampleId,
   initialClauseId,
+  onConsumeRequestedSample,
   wordEntrySampleId,
+  onConsumeWordEntry,
   initialVaultRecord,
+  onConsumeVaultRecord,
   pendingSubmission,
   onConsumePending,
+  initialSnapshot,
+  onSnapshotChange,
   onSavedToVault,
   vaultCount = 0,
   onOpenVault,
@@ -78,36 +108,58 @@ export function ReviewWorkbench({
   onToggleDemoMode,
   onOpenImport,
 }: ReviewWorkbenchProps) {
-  const [activeSampleId, setActiveSampleId] = useState<string>("");
-  const [result, setResult] = useState<ReviewResult | null>(null);
+  const canRestoreSnapshot = Boolean(
+    initialSnapshot && !initialSampleId && !initialVaultRecord && !pendingSubmission,
+  );
+  const [activeSampleId, setActiveSampleId] = useState<string>(
+    canRestoreSnapshot ? initialSnapshot!.activeSampleId : "",
+  );
+  const [result, setResult] = useState<ReviewResult | null>(
+    canRestoreSnapshot ? initialSnapshot!.result : null,
+  );
   const [{ clauseId: selectedClauseId, riskIndex: selectedRiskIndex }, setSelection] =
-    useState<SelectedRisk>({ clauseId: null, riskIndex: -1 });
+    useState<SelectedRisk>(
+      canRestoreSnapshot ? initialSnapshot!.selection : { clauseId: null, riskIndex: -1 },
+    );
   const [jump, setJump] = useState<ReviewJump | null>(null);
-  const [onlyRisky, setOnlyRisky] = useState(false);
+  const [onlyRisky, setOnlyRisky] = useState(
+    canRestoreSnapshot ? initialSnapshot!.onlyRisky : false,
+  );
   const [mobilePane, setMobilePane] = useState<"paper" | "inspector">("paper");
 
   const [loading, setLoading] = useState(false);
   const [exportingWord, setExportingWord] = useState(false);
   const [stageMessage, setStageMessage] = useState<string>("");
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
-  const [lastSubmission, setLastSubmission] = useState<PendingSubmission | null>(null);
+  const [lastSubmission, setLastSubmission] = useState<PendingSubmission | null>(
+    canRestoreSnapshot ? initialSnapshot!.lastSubmission : null,
+  );
 
-  const [storageWarning, setStorageWarning] = useState(false);
+  const [vaultRecordId, setVaultRecordId] = useState<string | null>(
+    canRestoreSnapshot ? initialSnapshot!.vaultRecordId : null,
+  );
+  const [storageWarning, setStorageWarning] = useState(
+    canRestoreSnapshot ? initialSnapshot!.storageWarning : false,
+  );
   const abortRef = useRef<AbortController | null>(null);
   const seqRef = useRef<number>(0);
+  const consumedSampleReqRef = useRef<string | null>(null);
   const inspectorRef = useRef<HTMLDivElement | null>(null);
   const paperRef = useRef<HTMLDivElement | null>(null);
 
   useEffect(() => {
-    if (!jump) return;
+    if (!jump || !result) return;
     const target = jump.pane === "inspector"
       ? inspectorRef.current
       : Array.from(paperRef.current?.querySelectorAll<HTMLElement>("[data-clause-id]") ?? [])
         .find((node) => node.dataset.clauseId === jump.clauseId);
     if (!target) return;
     if (jump.pane === "inspector" || jump.moveFocus) target.focus({ preventScroll: true });
-    target.scrollIntoView?.({ block: "nearest" });
-  }, [jump]);
+    if (jump.pane !== "inspector" || jump.scroll !== false) {
+      target.scrollIntoView?.({ block: "nearest" });
+    }
+    setJump(null);
+  }, [jump, result]);
 
   const cancelInFlight = () => {
     abortRef.current?.abort();
@@ -121,14 +173,16 @@ export function ReviewWorkbench({
     cancelInFlight();
     setErrorMsg(null);
     setStorageWarning(false);
+    setVaultRecordId(null);
     setLastSubmission(null);
     setActiveSampleId(found.sample_id);
     setResult(found.preset_review);
     setOnlyRisky(false);
     const selection = riskSelection(found.preset_review, clauseId);
     setSelection(selection);
-    setJump(null);
-    setMobilePane(clauseId === selection.clauseId && selection.riskIndex >= 0 ? "inspector" : "paper");
+    const focusedTarget = Boolean(clauseId && clauseId === selection.clauseId);
+    setJump(focusedTarget ? { pane: "inspector", scroll: false } : null);
+    setMobilePane(focusedTarget && selection.riskIndex >= 0 ? "inspector" : "paper");
   };
 
   // Load requested vault record immediately when opened from ContractVaultView
@@ -137,6 +191,7 @@ export function ReviewWorkbench({
     cancelInFlight();
     setErrorMsg(null);
     setStorageWarning(false);
+    setVaultRecordId(initialVaultRecord.id);
     setLastSubmission(null);
     setActiveSampleId("custom");
     setResult(initialVaultRecord.result);
@@ -144,6 +199,7 @@ export function ReviewWorkbench({
     setSelection(riskSelection(initialVaultRecord.result));
     setJump(null);
     setMobilePane("paper");
+    onConsumeVaultRecord?.();
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [initialVaultRecord]);
 
@@ -152,23 +208,25 @@ export function ReviewWorkbench({
     if (samples.length === 0) return;
     if (pendingSubmission || initialVaultRecord) return;
     if (initialSampleId) {
+      const reqKey = `${initialSampleId}:${initialClauseId ?? ""}`;
+      if (consumedSampleReqRef.current === reqKey) {
+        return;
+      }
+      consumedSampleReqRef.current = reqKey;
+      onConsumeRequestedSample?.();
       const target = samples.find((s) => s.sample_id === initialSampleId);
-      if (target && (activeSampleId !== target.sample_id || initialClauseId)) {
+      if (target) {
         applySample(target, initialClauseId);
         return;
       }
+    } else {
+      consumedSampleReqRef.current = null;
     }
     if (!result && activeSampleId !== "custom") {
       applySample(samples[0]);
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [samples, initialSampleId, initialClauseId]);
-
-  useEffect(() => {
-    if (result && initialClauseId && selectedClauseId === initialClauseId && activeSampleId === initialSampleId) {
-      inspectorRef.current?.focus();
-    }
-  }, [result, selectedClauseId, activeSampleId, initialSampleId, initialClauseId]);
+  }, [samples, initialSampleId, initialClauseId, pendingSubmission, initialVaultRecord]);
 
   const executeReview = async (payload: PendingSubmission, forceDemo: boolean) => {
     abortRef.current?.abort();
@@ -176,10 +234,12 @@ export function ReviewWorkbench({
     abortRef.current = controller;
     const reqSeq = ++seqRef.current;
 
+    onSnapshotChange?.(null);
     setResult(null);
     setSelection({ clauseId: null, riskIndex: -1 });
     setJump(null);
     setStorageWarning(false);
+    setVaultRecordId(null);
     setLastSubmission(payload);
     setActiveSampleId("custom");
     setLoading(true);
@@ -206,8 +266,13 @@ export function ReviewWorkbench({
       );
       if (seqRef.current !== reqSeq) return;
       setResult(reviewRes);
-      try { onSavedToVault?.(reviewRes, payload.text); }
-      catch { setStorageWarning(true); }
+      try {
+        const savedId = onSavedToVault?.(reviewRes, payload.text);
+        setVaultRecordId(typeof savedId === "string" ? savedId : null);
+      } catch {
+        setVaultRecordId(null);
+        setStorageWarning(true);
+      }
       setSelection(riskSelection(reviewRes));
       setOnlyRisky(false);
       setMobilePane("inspector");
@@ -235,6 +300,29 @@ export function ReviewWorkbench({
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [pendingSubmission]);
+
+  useEffect(() => {
+    if (!result) return;
+    onSnapshotChange?.({
+      activeSampleId,
+      result,
+      selection: { clauseId: selectedClauseId, riskIndex: selectedRiskIndex },
+      onlyRisky,
+      lastSubmission,
+      vaultRecordId,
+      storageWarning,
+    });
+  }, [
+    activeSampleId,
+    result,
+    selectedClauseId,
+    selectedRiskIndex,
+    onlyRisky,
+    lastSubmission,
+    vaultRecordId,
+    storageWarning,
+    onSnapshotChange,
+  ]);
 
   useEffect(() => {
     return () => {
@@ -267,6 +355,7 @@ export function ReviewWorkbench({
 
   const handleExportWord = async () => {
     if (!result || exportingWord) return;
+    onConsumeWordEntry?.();
     setExportingWord(true);
     setErrorMsg(null);
     try {
@@ -284,7 +373,9 @@ export function ReviewWorkbench({
     setSelection(selection);
     if (selection.riskIndex >= 0) {
       setMobilePane("inspector");
-      setJump({ pane: "inspector" });
+      if (isMobileViewport()) {
+        setJump({ pane: "inspector" });
+      }
     }
   };
 
@@ -293,7 +384,7 @@ export function ReviewWorkbench({
     if (!risk || !result) return;
     const clause = result.clauses.find((item) => item.clause_id === risk.clause_id);
     setSelection({ clauseId: clause?.clause_id ?? null, riskIndex });
-    if (clause && window.innerWidth >= 1024) {
+    if (clause && !isMobileViewport()) {
       setJump({ pane: "paper", clauseId: clause.clause_id, moveFocus: false });
     }
   };
@@ -327,7 +418,10 @@ export function ReviewWorkbench({
               <button
                 key={s.sample_id}
                 type="button"
-                onClick={() => applySample(s)}
+                onClick={() => {
+                  onConsumeWordEntry?.();
+                  applySample(s);
+                }}
                 className={`pb-0.5 transition cursor-pointer ${
                   active
                     ? "text-[#163A2E] font-semibold border-b border-[#163A2E]"
@@ -494,6 +588,7 @@ export function ReviewWorkbench({
           >
             <RiskInspector
               result={result}
+              sampleId={activeSampleId}
               selectedClauseId={selectedClauseId}
               selectedRiskIndex={selectedRiskIndex}
               onSelectRisk={handleSelectRisk}

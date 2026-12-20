@@ -27,18 +27,31 @@ function readVault(): SavedContractRecord[] {
 
   const raw = storage.getItem(VAULT_STORAGE_KEY);
   if (!raw) return [];
-  const parsed = JSON.parse(raw);
+  let parsed: unknown;
+  try {
+    parsed = JSON.parse(raw);
+  } catch {
+    return [];
+  }
   if (!Array.isArray(parsed)) return [];
   return parsed.filter(
     (item): item is SavedContractRecord =>
       Boolean(
         item &&
+          typeof item === "object" &&
           typeof item.id === "string" &&
           typeof item.saved_at === "string" &&
           typeof item.source_text === "string" &&
           item.result &&
+          typeof item.result === "object" &&
           typeof item.result.contract_title === "string" &&
-          Array.isArray(item.result.clauses),
+          Array.isArray(item.result.clauses) &&
+          Array.isArray(item.result.risks) &&
+          Boolean(
+            item.result.summary &&
+              typeof item.result.summary === "object" &&
+              !Array.isArray(item.result.summary),
+          ),
       ),
   );
 }

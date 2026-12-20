@@ -19,6 +19,8 @@ jobs:
         uses: astral-sh/setup-uv@v5
         with:
           python-version: "3.13"
+          enable-cache: true
+          cache-dependency-glob: "backend/uv.lock"
       - name: Install backend dependencies
         run: uv sync --all-groups --frozen
       - name: Run pytest suite
@@ -52,10 +54,12 @@ jobs:
       - uses: astral-sh/setup-uv@v5
         with:
           python-version: "3.13"
+          enable-cache: true
+          cache-dependency-glob: "backend/uv.lock"
       - name: Generate sample reviews from the current corpus
         working-directory: backend
         run: |
-          uv run --frozen python - <<'PY'
+          uv run --no-dev --frozen python - <<'PY'
           import json
           from pathlib import Path
           from app.llm.demo_fallback import load_samples
@@ -128,11 +132,12 @@ jobs:
           api="https://modelscope.cn/openapi/v1/studios/$STUDIO"
           remote="https://www.modelscope.cn/studios/$STUDIO.git"
           studio_info() {
-            curl -fsS --max-time 30 --retry 2 "$api" |
+            curl -fsS --max-time 30 --retry 2 -H "Authorization: Bearer $MS_TOKEN" "$api" |
               jq -e '.data | select(.hardware == "platform/2v-cpu-8g-mem" and .sdk_type == "docker")'
           }
           before=$(studio_info)
-          created=$(jq -r '.runtime.created_at' <<< "$before")
+          created=$(jq -r '.runtime.created_at // ""' <<< "$before")
+          before_stamp=$(jq -r '[.runtime.created_at, .runtime.updated_at, .updated_at, .gmt_modified, .last_deploy_time] | map(if . == null then "" else tostring end) | join("|")' <<< "$before")
 
           git -c credential.helper='!f() { echo username=oauth2; echo "password=$MS_TOKEN"; }; f' \
             push "$remote" HEAD:refs/heads/master
@@ -141,21 +146,48 @@ jobs:
 
           curl -fsS --max-time 60 -X POST -H "Authorization: Bearer $MS_TOKEN" "$api/deploy" |
             jq -e '.success == true' > /dev/null
-          previous_status=$(jq -r '.status' <<< "$before")
+          initial_status=$(jq -r '.status // ""' <<< "$before")
+          previous_status=$initial_status
+          seen_active=0
+          seen_building=0
+          failed_polls=0
+          if [[ "$initial_status" != *Failed && "$initial_status" != *Error && "$initial_status" != Stopped ]]; then
+            seen_active=1
+          fi
           for attempt in {1..60}; do
             sleep 20
             info=$(studio_info) || continue
-            status=$(jq -r '.status' <<< "$info")
-            started=$(jq -r '.runtime.created_at' <<< "$info")
-            echo "$STUDIO: $status ($started)"
-            if [[ "$status" == *Failed && "$status" != "$previous_status" ]]; then
-              echo "::error::ModelScope reported $status. Check the Studio logs."
-              exit 1
+            status=$(jq -r '.status // ""' <<< "$info")
+            started=$(jq -r '.runtime.created_at // ""' <<< "$info")
+            stamp=$(jq -r '[.runtime.created_at, .runtime.updated_at, .updated_at, .gmt_modified, .last_deploy_time] | map(if . == null then "" else tostring end) | join("|")' <<< "$info")
+            echo "$STUDIO: $status (started=$started)"
+            if [[ -n "$status" && "$status" != *Failed && "$status" != *Error && "$status" != Stopped ]]; then
+              seen_active=1
+              failed_polls=0
+              if [[ "$status" != Running ]]; then
+                seen_building=1
+              fi
+            fi
+            if [[ "$status" == *Failed || "$status" == *Error ]]; then
+              failed_polls=$((failed_polls + 1))
+              if [[ "$initial_status" == Stopped && "$seen_active" -eq 0 ]]; then
+                if [[ "$failed_polls" -ge 3 ]]; then
+                  echo "::error::ModelScope reported $status (started=$started). Check the Studio logs."
+                  echo "$info"
+                  exit 1
+                fi
+              elif [[ "$seen_active" -eq 1 || "$status" != "$previous_status" || "$started" != "$created" || "$stamp" != "$before_stamp" ]]; then
+                echo "::error::ModelScope reported $status (started=$started). Check the Studio logs."
+                echo "$info"
+                exit 1
+              fi
             fi
             previous_status=$status
-            if [[ "$status" == Running && "$started" != null && "$started" != "$created" ]]; then
-              echo "Deployed $GITHUB_SHA to $STUDIO"
-              exit 0
+            if [[ "$status" == Running ]]; then
+              if [[ ( -n "$started" && "$started" != null && "$started" != "$created" ) || ( "$initial_status" == Stopped && ( "$seen_building" -eq 1 || "$stamp" != "$before_stamp" ) ) ]]; then
+                echo "Deployed $GITHUB_SHA to $STUDIO"
+                exit 0
+              fi
             fi
           done
           echo "::error::New running instance not confirmed. Check ModelScope build logs."

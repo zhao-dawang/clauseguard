@@ -1,3 +1,4 @@
+import { isPages } from "../lib/pages";
 import type { NavTab } from "../types/api";
 
 interface SiteFooterProps {
@@ -43,14 +44,14 @@ export function SiteFooter({ onSelect, lawsCount }: SiteFooterProps) {
             onClick={() => onSelect("vault")}
             className="hover:text-[#163A2E] cursor-pointer"
           >
-            我的合同夹
+            {isPages ? "我的合同夹 ↗" : "我的合同夹"}
           </button>
           <button
             type="button"
             onClick={() => onSelect("diff")}
             className="hover:text-[#163A2E] cursor-pointer"
           >
-            版本暗改对比
+            {isPages ? "版本暗改对比 ↗" : "版本暗改对比"}
           </button>
           <button
             type="button"

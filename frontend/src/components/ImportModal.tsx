@@ -59,8 +59,26 @@ export function ImportModal({
   const fileInputRef = useRef<HTMLInputElement | null>(null);
   const cameraInputRef = useRef<HTMLInputElement | null>(null);
   const albumInputRef = useRef<HTMLInputElement | null>(null);
+  const parseAbortRef = useRef<AbortController | null>(null);
+  const parseSeqRef = useRef<number>(0);
+  const ocrAbortRef = useRef<AbortController | null>(null);
+  const ocrSeqRef = useRef<number>(0);
+  const photoSeqRef = useRef<number>(0);
+
+  const cancelPendingRequests = () => {
+    parseSeqRef.current += 1;
+    parseAbortRef.current?.abort();
+    parseAbortRef.current = null;
+    ocrSeqRef.current += 1;
+    ocrAbortRef.current?.abort();
+    ocrAbortRef.current = null;
+    photoSeqRef.current += 1;
+    setParsing(false);
+    setOcrRunning(false);
+  };
 
   useEffect(() => {
+    cancelPendingRequests();
     if (open) {
       setTitle("");
       setText("");
@@ -74,6 +92,18 @@ export function ImportModal({
     }
   }, [open]);
 
+  useEffect(() => {
+    return () => {
+      parseSeqRef.current += 1;
+      parseAbortRef.current?.abort();
+      parseAbortRef.current = null;
+      ocrSeqRef.current += 1;
+      ocrAbortRef.current?.abort();
+      ocrAbortRef.current = null;
+      photoSeqRef.current += 1;
+    };
+  }, []);
+
   if (!open) return null;
 
   const handleFile = async (file: File) => {
@@ -82,11 +112,17 @@ export function ImportModal({
       await handlePhotoFiles([file]);
       return;
     }
+    parseAbortRef.current?.abort();
+    const controller = new AbortController();
+    parseAbortRef.current = controller;
+    const reqSeq = ++parseSeqRef.current;
+
     setParsing(true);
     setParseError(null);
     setParsedHint(null);
     try {
-      const res = await parseDocument(file);
+      const res = await parseDocument(file, controller.signal);
+      if (parseSeqRef.current !== reqSeq || controller.signal.aborted) return;
       setTitle(file.name.replace(/\.(pdf|docx|txt|md|html|htm|rtf|csv)$/i, ""));
       setText(res.text);
       setCategory(res.inferred_category);
@@ -101,11 +137,15 @@ export function ImportModal({
         );
       }
     } catch (err) {
+      if (parseSeqRef.current !== reqSeq || controller.signal.aborted) return;
       setParseError(
         err instanceof Error ? err.message : "解析文件失败，请尝试直接复制粘贴文本。",
       );
     } finally {
-      setParsing(false);
+      if (parseSeqRef.current === reqSeq) {
+        parseAbortRef.current = null;
+        setParsing(false);
+      }
     }
   };
 
@@ -119,23 +159,32 @@ export function ImportModal({
       setParseError(`最多支持同时添加 ${MAX_PHOTOS} 页合同照片。`);
       return;
     }
+    const reqSeq = ++photoSeqRef.current;
     try {
       const compressed = await Promise.all(
         incoming.slice(0, remaining).map((f) => compressContractPhoto(f)),
       );
+      if (photoSeqRef.current !== reqSeq) return;
       setPhotos((prev) => [...prev, ...compressed].slice(0, MAX_PHOTOS));
     } catch (err) {
+      if (photoSeqRef.current !== reqSeq) return;
       setParseError(err instanceof Error ? err.message : "处理照片失败，请重试。");
     }
   };
 
   const handleRunPhotoOcr = async () => {
     if (photos.length === 0 || ocrRunning) return;
+    ocrAbortRef.current?.abort();
+    const controller = new AbortController();
+    ocrAbortRef.current = controller;
+    const reqSeq = ++ocrSeqRef.current;
+
     setOcrRunning(true);
     setParseError(null);
     setParsedHint(null);
     try {
-      const res = await parseContractImages(photos, demoMode);
+      const res = await parseContractImages(photos, demoMode, controller.signal);
+      if (ocrSeqRef.current !== reqSeq || controller.signal.aborted) return;
       setTitle(title.trim() || res.filename);
       setText(res.text);
       setCategory(res.inferred_category);
@@ -150,11 +199,15 @@ export function ImportModal({
         );
       }
     } catch (err) {
+      if (ocrSeqRef.current !== reqSeq || controller.signal.aborted) return;
       setParseError(
         err instanceof Error ? err.message : "识别合同照片失败，请重试或粘贴文本。",
       );
     } finally {
-      setOcrRunning(false);
+      if (ocrSeqRef.current === reqSeq) {
+        ocrAbortRef.current = null;
+        setOcrRunning(false);
+      }
     }
   };
 

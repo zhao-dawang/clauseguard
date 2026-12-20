@@ -22,12 +22,23 @@ export function DiffView({ diffSample, demoMode }: DiffViewProps) {
   const [selectedRole, setSelectedRole] = useState<UserRole>("auto");
   const [result, setResult] = useState<DiffResult | null>(null);
   const [loading, setLoading] = useState(false);
+  const [parsing, setParsing] = useState<{ old: boolean; new: boolean }>({
+    old: false,
+    new: false,
+  });
   const [error, setError] = useState<string | null>(null);
   const oldFileRef = useRef<HTMLInputElement | null>(null);
   const newFileRef = useRef<HTMLInputElement | null>(null);
 
   const request = useRef<AbortController | null>(null);
+  const parseControllers = useRef<{ old: AbortController | null; new: AbortController | null }>({
+    old: null,
+    new: null,
+  });
   const parseSeq = useRef({ old: 0, new: 0 });
+  const userTouchedRef = useRef(false);
+  const isParsing = parsing.old || parsing.new;
+
   const invalidate = () => {
     request.current?.abort();
     setLoading(false);
@@ -35,12 +46,18 @@ export function DiffView({ diffSample, demoMode }: DiffViewProps) {
     setError(null);
   };
   const editText = (side: "old" | "new", value: string) => {
+    userTouchedRef.current = true;
     parseSeq.current[side]++;
+    parseControllers.current[side]?.abort();
+    parseControllers.current[side] = null;
+    setParsing((prev) => (prev[side] ? { ...prev, [side]: false } : prev));
     invalidate();
     (side === "old" ? setOldText : setNewText)(value);
   };
   useEffect(() => () => {
     request.current?.abort();
+    parseControllers.current.old?.abort();
+    parseControllers.current.new?.abort();
     parseSeq.current.old++;
     parseSeq.current.new++;
   }, []);
@@ -84,7 +101,7 @@ export function DiffView({ diffSample, demoMode }: DiffViewProps) {
   };
 
   useEffect(() => {
-    if (diffSample && !result) {
+    if (diffSample && !result && !userTouchedRef.current) {
       setOldText(diffSample.old_text);
       setNewText(diffSample.new_text);
       void executeDiff(diffSample.old_text, diffSample.new_text);
@@ -93,15 +110,27 @@ export function DiffView({ diffSample, demoMode }: DiffViewProps) {
   }, [diffSample]);
 
   const handleFileUpload = async (file: File, target: "old" | "new") => {
+    userTouchedRef.current = true;
     const seq = ++parseSeq.current[target];
+    parseControllers.current[target]?.abort();
+    const controller = new AbortController();
+    parseControllers.current[target] = controller;
+    invalidate();
+    setParsing((prev) => ({ ...prev, [target]: true }));
     try {
-      const parsed = await parseDocument(file);
-      if (seq !== parseSeq.current[target]) return;
-      invalidate();
+      const parsed = await parseDocument(file, controller.signal);
+      if (seq !== parseSeq.current[target] || controller.signal.aborted) return;
       if (target === "old") setOldText(parsed.text);
       else setNewText(parsed.text);
     } catch (err) {
-      if (seq === parseSeq.current[target]) setError(err instanceof Error ? err.message : "解析文件失败。");
+      if (seq === parseSeq.current[target] && !controller.signal.aborted) {
+        setError(err instanceof Error ? err.message : "解析文件失败。");
+      }
+    } finally {
+      if (seq === parseSeq.current[target]) {
+        parseControllers.current[target] = null;
+        setParsing((prev) => ({ ...prev, [target]: false }));
+      }
     }
   };
 
@@ -137,12 +166,15 @@ export function DiffView({ diffSample, demoMode }: DiffViewProps) {
           </div>
           <button
             type="button"
-            onClick={() => void executeDiff(oldText, newText)}
-            disabled={loading}
-            className="px-4 py-2 rounded-lg bg-[#163A2E] hover:bg-[#1F4D3D] text-white text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer disabled:opacity-60"
+            onClick={() => {
+              userTouchedRef.current = true;
+              void executeDiff(oldText, newText);
+            }}
+            disabled={loading || isParsing}
+            className="px-4 py-2 rounded-lg bg-[#163A2E] hover:bg-[#1F4D3D] text-white text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer disabled:opacity-60 disabled:cursor-not-allowed"
           >
-            {loading ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <GitCompareArrows className="w-3.5 h-3.5" />}
-            {loading ? "正在比对..." : "开始抓鬼对比"}
+            {loading || isParsing ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <GitCompareArrows className="w-3.5 h-3.5" />}
+            {isParsing ? "正在解析文件..." : loading ? "正在比对..." : "开始抓鬼对比"}
           </button>
         </div>
       </header>
@@ -165,10 +197,19 @@ export function DiffView({ diffSample, demoMode }: DiffViewProps) {
             />
             <button
               type="button"
+              aria-busy={parsing.old}
               onClick={() => oldFileRef.current?.click()}
               className="inline-flex items-center gap-1 text-[#163A2E] hover:underline cursor-pointer"
             >
-              <Upload className="w-3 h-3" /> 导入文件
+              {parsing.old ? (
+                <>
+                  <Loader2 className="w-3 h-3 animate-spin" /> 正在解析...
+                </>
+              ) : (
+                <>
+                  <Upload className="w-3 h-3" /> 导入文件
+                </>
+              )}
             </button>
           </div>
           <textarea
@@ -196,10 +237,19 @@ export function DiffView({ diffSample, demoMode }: DiffViewProps) {
             />
             <button
               type="button"
+              aria-busy={parsing.new}
               onClick={() => newFileRef.current?.click()}
               className="inline-flex items-center gap-1 text-[#163A2E] hover:underline cursor-pointer"
             >
-              <Upload className="w-3 h-3" /> 导入文件
+              {parsing.new ? (
+                <>
+                  <Loader2 className="w-3 h-3 animate-spin" /> 正在解析...
+                </>
+              ) : (
+                <>
+                  <Upload className="w-3 h-3" /> 导入文件
+                </>
+              )}
             </button>
           </div>
           <textarea
@@ -213,7 +263,10 @@ export function DiffView({ diffSample, demoMode }: DiffViewProps) {
       </div>
 
       {error && (
-        <div className="rounded-xl border border-[#FECACA] bg-[#FEF2F2] px-4 py-3 text-xs text-[#991B1B]">
+        <div
+          role="alert"
+          className="rounded-xl border border-[#FECACA] bg-[#FEF2F2] px-4 py-3 text-xs text-[#991B1B]"
+        >
           {error}
         </div>
       )}
