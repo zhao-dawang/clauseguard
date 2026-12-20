@@ -45,7 +45,7 @@ interface ReviewWorkbenchProps {
   initialSnapshot?: ReviewWorkbenchSnapshot | null;
   onSnapshotChange?: (snapshot: ReviewWorkbenchSnapshot | null) => void;
   onSavedToVault?: (result: ReviewResult, sourceText: string) => string | void;
-  vaultCount?: number;
+  vaultRecords?: SavedContractRecord[];
   onOpenVault?: () => void;
   demoMode: boolean;
   onToggleDemoMode: (next: boolean) => void;
@@ -102,7 +102,7 @@ export function ReviewWorkbench({
   initialSnapshot,
   onSnapshotChange,
   onSavedToVault,
-  vaultCount = 0,
+  vaultRecords,
   onOpenVault,
   demoMode,
   onToggleDemoMode,
@@ -301,8 +301,13 @@ export function ReviewWorkbench({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [pendingSubmission]);
 
+  const vaultCount = vaultRecords?.length ?? 0;
+  const removedFromVault = Boolean(
+    vaultRecordId && vaultRecords && !vaultRecords.some((record) => record.id === vaultRecordId),
+  );
+
   useEffect(() => {
-    if (!result) return;
+    if (!result || removedFromVault) return;
     onSnapshotChange?.({
       activeSampleId,
       result,
@@ -321,6 +326,7 @@ export function ReviewWorkbench({
     lastSubmission,
     vaultRecordId,
     storageWarning,
+    removedFromVault,
     onSnapshotChange,
   ]);
 
@@ -434,7 +440,7 @@ export function ReviewWorkbench({
           })}
           {activeSampleId === "custom" && (
             <span className="text-[#163A2E] font-semibold border-b border-[#163A2E] pb-0.5">
-              {result ? (storageWarning ? "我的合同（未保存）" : "我的合同（已存本地）") : "我的合同"}
+              {result ? (storageWarning || removedFromVault ? "我的合同（未保存）" : "我的合同（已存本地）") : "我的合同"}
             </span>
           )}
           {vaultCount > 0 && onOpenVault && (
@@ -488,6 +494,7 @@ export function ReviewWorkbench({
       {wordEntrySampleId && activeSampleId === wordEntrySampleId && result && (
         <p role="status" className="text-xs text-[#57534E]">已打开同一份公开样例。点击「导出 Word」下载批注报告。</p>
       )}
+      {removedFromVault && <p role="status" className="text-sm text-[#991B1B]">此记录已从合同夹移除。若要保留报告，请在离开前导出。</p>}
       {storageWarning && <p role="alert" className="text-sm text-[#991B1B]">审阅已完成，但未能保存到本地。离开页面前请导出报告，并检查浏览器存储空间。</p>}
 
       {/* Top Error Banner + One-Click Fallback */}

@@ -704,6 +704,17 @@ describe("功能回归", () => {
     await screen.findByText("自定义合同乙");
     const savedBeforeCrossTab = loadContractVault();
     expect(savedBeforeCrossTab).toHaveLength(1);
+    await act(async () => {
+      localStorage.removeItem(VAULT_STORAGE_KEY);
+      window.dispatchEvent(new StorageEvent("storage", { key: VAULT_STORAGE_KEY, storageArea: localStorage }));
+    });
+    expect(screen.queryByText("我的合同（已存本地）")).toBeNull();
+    expect(screen.getByText(/此记录已从合同夹移除/)).toBeInTheDocument();
+    await act(async () => {
+      localStorage.setItem(VAULT_STORAGE_KEY, JSON.stringify(savedBeforeCrossTab));
+      window.dispatchEvent(new StorageEvent("storage", { key: VAULT_STORAGE_KEY, storageArea: localStorage }));
+    });
+    expect(screen.getByText("我的合同（已存本地）")).toBeInTheDocument();
     fireEvent.click(nav.getByRole("button", { name: "法规库" }));
     await screen.findByPlaceholderText(/搜关键词/);
     await act(async () => {

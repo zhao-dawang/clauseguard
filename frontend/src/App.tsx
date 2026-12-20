@@ -207,7 +207,7 @@ export default function App() {
           initialSnapshot={workbenchSnapshot}
           onSnapshotChange={setWorkbenchSnapshot}
           onSavedToVault={handleSavedToVault}
-          vaultCount={isPages ? 0 : vaultRecords.length}
+          vaultRecords={isPages ? undefined : vaultRecords}
           onOpenVault={() => selectTab("vault")}
           demoMode={demoMode}
           onToggleDemoMode={setDemoMode}
